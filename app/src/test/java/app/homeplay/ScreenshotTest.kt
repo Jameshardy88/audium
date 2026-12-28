@@ -367,4 +367,15 @@ class ScreenshotTest {
         app.homeplay.data.UpNext.add(app.homeplay.data.UpNext.Entry("p1", "e3", "Napoleon in Egypt", "The Rest Is History", 4100.0))
         shot("up_next") { app.homeplay.ui.UpNextScreen() }
     }
+
+    @Test fun podcastCharts() {
+        val names = listOf("The Rest Is History" to "Goalhanger", "Desert Island Discs" to "BBC Radio 4", "Football Weekly" to "The Guardian", "Science Weekly" to "The Guardian", "No Such Thing As A Fish" to "QI")
+        LoadCache.put("charts-0", names.mapIndexed { i, (t, a) -> app.homeplay.data.PodcastResult(t, a, "c$i", "f$i", listOf("History"), 300 + i) })
+        shot("podcast_charts") { app.homeplay.ui.PodcastSearchScreen() }
+    }
+
+    @Test fun podcastSetup() {
+        LoadCache.put("abs-folders", listOf("/audiobooks", "/podcasts"))
+        shot("podcast_setup") { app.homeplay.ui.PodcastSetupScreen() }
+    }
 }

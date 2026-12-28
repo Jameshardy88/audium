@@ -356,6 +356,32 @@ object Abs {
         }
     }
 
+    // ---------- Setting up a podcast library from the app (needs an admin login)
+
+    /** Folders the Audiobookshelf server can see (inside its Docker container). */
+    suspend fun serverFolders(path: String = ""): List<String> = withContext(Dispatchers.IO) {
+        val q = if (path.isEmpty()) "" else "?path=${URLEncoder.encode(path, "UTF-8")}"
+        val text = try { send("GET", "/api/filesystem$q", null) } catch (e: IOException) {
+            if (e.message?.contains("Forbidden", true) == true || e.message?.contains("403") == true)
+                throw IOException("Your Audiobookshelf login isn't an admin, so it can't create libraries. Sign in with the admin (root) account in Settings, or create the library on the Audiobookshelf website.")
+            throw e
+        }
+        val dirs = if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text).optJSONArray("directories") ?: JSONArray()
+        dirs.objects().map { it.str("path").ifEmpty { it.str("fullPath") } }.filter { it.isNotEmpty() }.sorted()
+    }
+
+    /** Creates a library in Audiobookshelf. Returns its id. */
+    suspend fun createLibrary(name: String, folder: String, mediaType: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("name", name)
+            .put("folders", JSONArray().put(JSONObject().put("fullPath", folder)))
+            .put("icon", if (mediaType == "podcast") "podcast" else "audiobookshelf")
+            .put("mediaType", mediaType)
+            .put("provider", if (mediaType == "podcast") "itunes" else "google")
+        val o = JSONObject(send("POST", "/api/libraries", body))
+        (o.optJSONObject("library") ?: o).str("id")
+    }
+
     // ---------- Finding and adding podcasts
 
     suspend fun searchPodcasts(term: String): List<PodcastResult> = withContext(Dispatchers.IO) {

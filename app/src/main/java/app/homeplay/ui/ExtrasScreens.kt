@@ -1,5 +1,6 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.lazy.items
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -285,13 +286,10 @@ fun EqualizerScreen() {
 
 @Composable
 fun PodcastSearchScreen() {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<PodcastResult>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var added by remember { mutableStateOf(setOf<String>()) }
-    var busy by remember { mutableStateOf<String?>(null) }
+    var genre by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
 
     LaunchedEffect(query) {
         if (query.isBlank()) { results = null; return@LaunchedEffect }
@@ -309,65 +307,87 @@ fun PodcastSearchScreen() {
         item { SearchField(query, { query = it }, "Search all podcasts") }
         if (query.isBlank()) {
             item {
-                Text(
-                    "Search for any show and tap Add. It's added to your Audiobookshelf library, the latest episodes download to your NAS, and new ones arrive automatically.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
+                ChipRow { items(app.homeplay.data.PodcastCharts.GENRES) { (id, name) -> Chip(name, id == genre) { genre = id } } }
+            }
+            item {
+                Loader("charts-$genre", load = { app.homeplay.data.PodcastCharts.top(genre) }) { list ->
+                    Column {
+                        Text(
+                            "UK top ${list.size} on Apple Podcasts. Tap Add and the show goes into your Audiobookshelf library, with new episodes downloading to your NAS automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                        list.forEachIndexed { i, p -> PodcastResultRow(p, rank = i + 1) }
+                        Spacer(Modifier.height(40.dp))
+                    }
+                }
             }
             return@ScreenScaffold
         }
         error?.let { e -> item { Message(e) } }
         val r = results
         if (r == null && error == null) item { CenteredSpinner() }
-        r?.forEach { p ->
-            item(key = p.feedUrl) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(p.cover, Modifier.size(64.dp), corner = 10.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(p.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val meta = listOfNotNull(p.genres.firstOrNull(), p.episodeCount.takeIf { it > 0 }?.let { "$it episodes" }).joinToString(" · ")
-                        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    val done = p.feedUrl in added
-                    Surface(
-                        onClick = {
-                            if (done || busy != null) return@Surface
-                            busy = p.feedUrl
-                            scope.launch {
-                                try {
-                                    val lib = Prefs.podcastLibraryId.ifEmpty { null } ?: (Abs.libraries("podcast").firstOrNull()?.id
-                                        ?: throw java.io.IOException("there's no podcast library in Audiobookshelf yet. Create one on its website first."))
-                                    Abs.subscribe(lib, p.feedUrl)
-                                    added = added + p.feedUrl
-                                    LoadCache.clear()
-                                    Toast.makeText(ctx, "Added ${p.title}. Episodes are downloading to your NAS.", Toast.LENGTH_LONG).show()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Toast.makeText(ctx, "Couldn't add: ${e.message}", Toast.LENGTH_LONG).show()
-                                } finally {
-                                    busy = null
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(50),
-                        color = if (done) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primary,
-                        contentColor = if (done) MaterialTheme.colorScheme.primary else Color.White,
-                    ) {
-                        Text(
-                            when { done -> "Added"; busy == p.feedUrl -> "Adding…"; else -> "Add" },
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
+        r?.forEach { p -> item(key = p.feedUrl) { PodcastResultRow(p) } }
+    }
+}
+
+/** Shows added during this visit, so every list shows "Added". */
+private val addedFeeds = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+private var addingFeed by mutableStateOf<String?>(null)
+
+@Composable
+private fun PodcastResultRow(p: PodcastResult, rank: Int = 0) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val nav = LocalNav.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (rank > 0) {
+            Text("$rank", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(30.dp))
+        }
+        Cover(p.cover, Modifier.size(64.dp), corner = 10.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(p.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val meta = listOfNotNull(p.genres.firstOrNull(), p.episodeCount.takeIf { it > 0 }?.let { "$it episodes" }).joinToString(" · ")
+            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(8.dp))
+        val done = addedFeeds[p.feedUrl] == true
+        Surface(
+            onClick = {
+                if (done || addingFeed != null) return@Surface
+                addingFeed = p.feedUrl
+                scope.launch {
+                    try {
+                        val lib = Prefs.podcastLibraryId.ifEmpty { null } ?: Abs.libraries("podcast").firstOrNull()?.id
+                        if (lib == null) {
+                            nav.push(Screen.PodcastSetup)
+                            return@launch
+                        }
+                        Abs.subscribe(lib, p.feedUrl)
+                        addedFeeds[p.feedUrl] = true
+                        LoadCache.clear()
+                        Toast.makeText(ctx, "Added ${p.title}. Episodes are downloading to your NAS.", Toast.LENGTH_LONG).show()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.makeText(ctx, "Couldn't add: ${e.message}", Toast.LENGTH_LONG).show()
+                    } finally {
+                        addingFeed = null
                     }
                 }
-            }
+            },
+            shape = RoundedCornerShape(50),
+            color = if (done) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primary,
+            contentColor = if (done) MaterialTheme.colorScheme.primary else Color.White,
+        ) {
+            Text(
+                when { done -> "Added"; addingFeed == p.feedUrl -> "Adding…"; else -> "Add" },
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
-        item { Spacer(Modifier.height(24.dp)) }
     }
 }

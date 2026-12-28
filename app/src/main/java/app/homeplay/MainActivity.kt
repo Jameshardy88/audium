@@ -236,6 +236,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.LovedSongs -> LovedSongsScreen()
         Screen.PodcastSearch -> PodcastSearchScreen()
         Screen.UpNext -> app.homeplay.ui.UpNextScreen()
+        Screen.PodcastSetup -> app.homeplay.ui.PodcastSetupScreen()
         is Screen.Stats -> app.homeplay.ui.StatsScreen(screen.section)
         Screen.SearchAll -> app.homeplay.ui.SearchAllScreen()
         is Screen.MixPage -> app.homeplay.ui.MixScreen(screen.mix)

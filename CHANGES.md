@@ -1,6 +1,2 @@
-- Car, lock screen and headphone buttons now skip back 10 seconds and forward 30 in books and podcasts, instead of jumping a whole chapter.
-- No signal: browse and search your whole library with no signal. Settings, No signal, Save library for offline (it also happens overnight).
-- Music on mobile data streams at lower quality to save data (Normal 192 kbps to start; change it in Settings, No signal).
-- Sound (Settings): skip silence and voice boost for books and podcasts, even out music volume, and fade between songs.
-- Sleep timer fades out gently, shake the phone to add 10 minutes, and can start by itself at night.
-- Podcast Up Next: tap the list button on any episode to line it up. Manage the list from the Podcasts tab or the player.
+- Podcast charts: Find Podcasts now opens on the UK top 50, with categories (Comedy, History, True Crime and more). Tap Add on any show.
+- Set up podcasts from the app: if Audiobookshelf has no podcast library, the Podcasts tab offers to create it. Pick the podcasts folder and it's done (needs your Audiobookshelf admin login).

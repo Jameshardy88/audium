@@ -196,10 +196,9 @@ private fun LibraryHome(
         },
     ) { libs: List<AbsLibrary> ->
         if (libs.isEmpty()) {
-            Message(
-                if (mediaType == "book") "No audiobook library found on your Audiobookshelf server."
-                else "Your Audiobookshelf server has no podcast library yet. Create one on the Audiobookshelf website (Settings, Libraries, Add Library, media type Podcasts), then come back here.",
-            )
+            val nav = LocalNav.current
+            if (mediaType == "book") Message("No audiobook library found on your Audiobookshelf server.")
+            else Message("Your Audiobookshelf server has no podcast library yet. Audium can create it for you.", "Set up podcasts") { nav.push(Screen.PodcastSetup) }
         } else {
             val current = libs.firstOrNull { it.id == selectedId } ?: libs.first()
             Column {
