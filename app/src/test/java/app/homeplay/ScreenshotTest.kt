@@ -378,4 +378,20 @@ class ScreenshotTest {
         LoadCache.put("abs-folders", listOf("/audiobooks", "/podcasts"))
         shot("podcast_setup") { app.homeplay.ui.PodcastSetupScreen() }
     }
+
+    @Test fun nowPlayingPodcast() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(
+            listOf(
+                app.homeplay.playback.Items.build(
+                    "absp:p1:e1", android.net.Uri.parse("http://127.0.0.1:9/x"), "The Fall of Rome, Part 2", "The Rest Is History", null,
+                    Abs.coverUrl("p1"),
+                    androidx.core.os.bundleOf("kind" to "podcast", "itemId" to "p1", "episodeId" to "e1", "startOffset" to 0.0, "total" to 3500.0),
+                )
+            ),
+            0, 600_000L,
+        )
+        player.playWhenReady = true
+        shot("now_playing_podcast") { NowPlaying(onClose = {}, player = player) }
+    }
 }

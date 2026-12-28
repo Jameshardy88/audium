@@ -423,6 +423,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                     BigIcon(Icons.Filled.Forward30, "Forward 30 seconds", 38) { c.seekForward() }
                 }
             }
+            if (s.kind == "podcast") SkipAdButton(c)
             Spacer(Modifier.weight(0.3f))
 
             // Bottom row of extras
@@ -613,6 +614,39 @@ private fun BigIcon(icon: ImageVector, label: String, size: Int, enabled: Boolea
 private fun SmallToggle(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.clip(CircleShape).background(if (active) Color.White.copy(alpha = 0.2f) else Color.Transparent)) {
         Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (active) 1f else 0.7f))
+    }
+}
+
+/**
+ * Skip ad: each tap jumps 30 seconds ahead. For a few seconds afterwards it shows how much
+ * you've skipped, with Undo in case you went past the end of the advert.
+ */
+@Composable
+private fun SkipAdButton(c: Player) {
+    var startedAt by remember { mutableStateOf(-1L) }
+    var skipped by remember { mutableStateOf(0L) }
+    var lastTap by remember { mutableStateOf(0L) }
+    LaunchedEffect(lastTap) {
+        if (lastTap == 0L) return@LaunchedEffect
+        delay(5_000)
+        startedAt = -1L; skipped = 0L
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        TextPill(if (skipped == 0L) "Skip ad  +30s" else "Skipped ${fmt(skipped / 1000.0)}  +30s") {
+            if (startedAt < 0) startedAt = c.currentPosition
+            val before = c.currentPosition
+            c.seekForward()
+            skipped += 30_000
+            lastTap = System.currentTimeMillis()
+            if (c.duration > 0 && before + 30_000 > c.duration) skipped = c.duration - startedAt
+        }
+        if (skipped > 0) {
+            Spacer(Modifier.width(10.dp))
+            TextPill("Undo") {
+                if (startedAt >= 0) c.seekTo(startedAt)
+                startedAt = -1L; skipped = 0L
+            }
+        }
     }
 }
 

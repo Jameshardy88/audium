@@ -1,1 +1,1 @@
-- Fixed: podcasts added from Audium had no artwork. New shows now get their covers, and shows already added get them the next time you open the Podcasts tab.
+- Skip ad: a button in the podcast player. Each tap jumps 30 seconds ahead and shows how much you've skipped, with Undo if you went too far.
