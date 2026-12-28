@@ -139,6 +139,8 @@ class PlaybackService : MediaLibraryService() {
                     pausedAt = System.currentTimeMillis()
                     syncSessionsSoon()
                 } else {
+                    maybeStartBedtimeTimer()
+                    startFadeTicker()
                     logResume()
                     if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000) catchUpWithServer()
                     reportNowPlaying()
@@ -150,6 +152,7 @@ class PlaybackService : MediaLibraryService() {
                 if (playbackState == Player.STATE_ENDED) {
                     saveProgress(finished = true)
                     removeFinishedDownload()
+                    playUpNext()
                 }
             }
 
@@ -171,6 +174,13 @@ class PlaybackService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 LastQueue.save(this@PlaybackService, player)
                 topUpSongRadio()
+                val prev = player.previousMediaItemIndex
+                cameFromOtherAlbum = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                    prev != androidx.media3.common.C.INDEX_UNSET && albumOf(prev) != mediaItem?.mediaMetadata?.albumTitle?.toString()
+                applyAudioOptions()
+                mediaItem?.mediaMetadata?.extras?.let { ex ->
+                    if (ex.getString(Items.KIND) == "podcast") ex.getString(Items.EPISODE)?.let { app.homeplay.data.UpNext.remove(it) }
+                }
                 logTick()
                 logId = null
                 if (player.isPlaying) logResume()
@@ -206,16 +216,21 @@ class PlaybackService : MediaLibraryService() {
             MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()),
             OkHttpDataSource.Factory(Net.client),
         )
-        session = MediaLibrarySession.Builder(this, exo, LibraryCallback())
+        session = MediaLibrarySession.Builder(this, BookButtons(exo), LibraryCallback())
             .setBitmapLoader(bitmapLoader)
             .build()
         setUpCasting()
+
+        SleepTimer.init(this)
+        SleepTimer.onFade = { applyAudioOptions() }
+        SleepTimer.onEnd = { player.pause() }
 
         watchAudioDevices()
 
         scope.launch {
             while (isActive) {
                 delay(5_000)
+                applyAudioOptions()
                 if (player.isPlaying) {
                     logTick()
                     checkScrobble()
@@ -262,6 +277,84 @@ class PlaybackService : MediaLibraryService() {
         }
         am.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper()))
         deviceCallback = cb
+    }
+
+    // ---------- Podcast Up Next: when an episode ends, start the next one in the list
+
+    private fun playUpNext() {
+        val kind = player.currentMediaItem?.mediaMetadata?.extras?.getString(Items.KIND)
+        if (kind != "podcast") return
+        val next = app.homeplay.data.UpNext.pop() ?: return
+        scope.launch {
+            val plan = runCatching { Playback.resumePlan(this@PlaybackService, next.itemId, next.episodeId) }.getOrNull() ?: return@launch
+            player.setMediaItems(plan.items, plan.index, plan.positionMs)
+            player.setPlaybackSpeed(plan.speed)
+            player.prepare()
+            player.play()
+        }
+    }
+
+    // ---------- Skip silence, voice boost, volume levelling and the sleep timer fade
+
+    private fun applyAudioOptions() {
+        val ex = player.currentMediaItem?.mediaMetadata?.extras
+        val kind = ex?.getString(Items.KIND)
+        val spoken = kind == "book" || kind == "podcast"
+        if (exo.skipSilenceEnabled != (spoken && Prefs.skipSilence)) exo.skipSilenceEnabled = spoken && Prefs.skipSilence
+        AudioFx.voiceBoost(spoken && Prefs.voiceBoost && player === exo)
+        var level = 1f
+        if (kind == "music" && Prefs.volumeLevelling) {
+            val track = ex.getDouble(Items.TRACK_GAIN, Double.NaN)
+            val album = ex.getDouble(Items.ALBUM_GAIN, Double.NaN)
+            // Album gain keeps an album's quiet and loud songs as the artist meant; track gain suits shuffle.
+            val gain = if (!player.shuffleModeEnabled && !album.isNaN()) album else track
+            // Turns loud modern masters down towards older, quieter ones (it can't go above full volume).
+            if (!gain.isNaN()) level = Math.pow(10.0, (gain + 6.0) / 20.0).toFloat().coerceIn(0.1f, 1f)
+        }
+        val v = level * SleepTimer.fade * transitionFade
+        if (player.volume != v) player.volume = v
+    }
+
+    // Fade between songs: out over the last 4 seconds and in over the first 2, unless the next song is from the same album.
+    private var transitionFade = 1f
+    private var cameFromOtherAlbum = false
+    private var fadeJob: kotlinx.coroutines.Job? = null
+
+    private fun albumOf(i: Int): String? =
+        if (i in 0 until player.mediaItemCount) player.getMediaItemAt(i).mediaMetadata.albumTitle?.toString() else null
+
+    private fun startFadeTicker() {
+        if (fadeJob?.isActive == true) return
+        fadeJob = scope.launch {
+            while (true) {
+                val ex = player.currentMediaItem?.mediaMetadata?.extras
+                val on = Prefs.smoothTransitions && ex?.getString(Items.KIND) == "music" && player.isPlaying
+                var f = 1f
+                if (on) {
+                    val pos = player.currentPosition
+                    val left = player.duration - pos
+                    val next = player.nextMediaItemIndex
+                    val here = albumOf(player.currentMediaItemIndex)
+                    if (next != androidx.media3.common.C.INDEX_UNSET && albumOf(next) != here && player.duration > 0 && left < 4_000) {
+                        f = (left / 4_000f).coerceIn(0.15f, 1f)
+                    }
+                    if (cameFromOtherAlbum && pos < 2_000) f = minOf(f, (pos / 2_000f).coerceIn(0.15f, 1f))
+                }
+                if (f != transitionFade) {
+                    transitionFade = f
+                    applyAudioOptions()
+                }
+                if (!player.isPlaying) break
+                kotlinx.coroutines.delay(if (on) 100 else 1_000)
+            }
+            if (transitionFade != 1f) { transitionFade = 1f; applyAudioOptions() }
+        }
+    }
+
+    private fun maybeStartBedtimeTimer() {
+        if (!Prefs.bedtimeTimer || SleepTimer.endsAt > 0) return
+        val hour = java.time.LocalTime.now().hour
+        if (hour >= 22 || hour < 5) SleepTimer.start(Prefs.bedtimeMinutes.toDouble())
     }
 
     // ---------- Radio from a song: keep adding similar songs as the queue runs low
@@ -319,7 +412,7 @@ class PlaybackService : MediaLibraryService() {
         val speed = from.playbackParameters.speed
         from.stop()
         player = target
-        session?.player = target
+        session?.player = BookButtons(target)
         if (items.isNotEmpty()) {
             target.setMediaItems(items, index.coerceIn(0, items.lastIndex), position)
             target.setPlaybackSpeed(speed)

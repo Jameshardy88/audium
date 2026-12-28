@@ -26,6 +26,8 @@ data class Song(
     val rating: Int = 0,
     val genre: String = "",
     val artistId: String = "",
+    val trackGain: Double = Double.NaN, // ReplayGain, dB
+    val albumGain: Double = Double.NaN,
 )
 
 data class Playlist(val id: String, val name: String, val songCount: Int, val coverArt: String, val duration: Int)

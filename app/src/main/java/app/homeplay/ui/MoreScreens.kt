@@ -234,6 +234,7 @@ fun NewEpisodesScreen(libraryId: String) {
                                         .onFailure { Toast.makeText(ctx, "Couldn't update: ${it.message}", Toast.LENGTH_LONG).show() }
                                 }
                             }) { Icon(Icons.Filled.TaskAlt, "Mark played", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            UpNextButton(app.homeplay.data.UpNext.Entry(ref.item.id, ref.episode.id, ref.episode.title, ref.item.title, ref.episode.duration))
                             IconButton(onClick = { scope.resume(ctx, ref.item.id, ref.episode.id) }) {
                                 Icon(Icons.Filled.PlayArrow, "Play", tint = MaterialTheme.colorScheme.primary)
                             }

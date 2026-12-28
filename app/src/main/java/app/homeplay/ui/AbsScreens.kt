@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import app.homeplay.data.UpNext
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
@@ -694,6 +696,7 @@ fun PodcastsHome() {
         actions = {
             if (Prefs.absConfigured) {
                 IconButton(onClick = { nav.push(Screen.Stats("podcast")) }) { Icon(Icons.Filled.BarChart, "Listening stats", tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = { nav.push(Screen.UpNext) }) { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, "Up Next", tint = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = { nav.push(Screen.PodcastSearch) }) { Icon(Icons.Filled.AddCircleOutline, "Find new podcasts", tint = MaterialTheme.colorScheme.primary) }
             }
             IconButton(onClick = { nav.push(Screen.SearchAll) }) { Icon(Icons.Filled.Search, "Search everything", tint = MaterialTheme.colorScheme.primary) }
@@ -851,6 +854,7 @@ private fun PodcastBody(d: AbsDetail) {
                         ThinProgress(p.progress.toFloat(), Modifier.width(60.dp))
                     }
                     Spacer(Modifier.weight(1f))
+                    UpNextButton(UpNext.Entry(d.item.id, ep.id, ep.title, d.item.title, ep.duration))
                     when (state) {
                         DlState.Done -> IconButton(onClick = { Downloads.deleteFile(ctx, d.item.id, ep.ino, ep.ext) }) {
                             Icon(Icons.Filled.DownloadDone, "Saved on phone, tap to remove", tint = MaterialTheme.colorScheme.primary)

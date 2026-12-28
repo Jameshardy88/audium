@@ -236,6 +236,49 @@ object Prefs {
         get() = str("castNdUrl")
         set(v) = put("castNdUrl", normalizeUrl(v))
 
+    /** Music quality on mobile data, in kbps (0 = full quality). */
+    var mobileBitrate: Int
+        get() = sp.getInt("mobileKbps", 192)
+        set(v) = sp.edit().putInt("mobileKbps", v).apply()
+
+    /** Books and podcasts: trim silences. */
+    var skipSilence: Boolean
+        get() = bool("skipSilence", false)
+        set(v) = putBool("skipSilence", v)
+
+    /** Books and podcasts: make voices louder and clearer. */
+    var voiceBoost: Boolean
+        get() = bool("voiceBoost", false)
+        set(v) = putBool("voiceBoost", v)
+
+    /** Music: even out volume between songs and albums using ReplayGain tags. */
+    var volumeLevelling: Boolean
+        get() = bool("levelling", true)
+        set(v) = putBool("levelling", v)
+
+    /** Sleep timer: start one automatically at night. */
+    var bedtimeTimer: Boolean
+        get() = bool("bedtime", false)
+        set(v) = putBool("bedtime", v)
+    var bedtimeMinutes: Int
+        get() = sp.getInt("bedtimeMin", 30)
+        set(v) = sp.edit().putInt("bedtimeMin", v).apply()
+
+    /** Podcast episodes waiting to play, one after another (JSON). */
+    var upNextJson: String
+        get() = str("upNextJson")
+        set(v) = put("upNextJson", v)
+
+    /** When the library list was last saved for offline browsing. */
+    var lastSnapshot: Long
+        get() = sp.getLong("lastSnapshot", 0L)
+        set(v) = sp.edit().putLong("lastSnapshot", v).apply()
+
+    /** Music: fade gently between songs from different albums. */
+    var smoothTransitions: Boolean
+        get() = bool("smoothTx", false)
+        set(v) = putBool("smoothTx", v)
+
     // ---------- Updates
 
     var lastUpdateCheck: Long

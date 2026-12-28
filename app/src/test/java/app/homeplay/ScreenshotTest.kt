@@ -359,4 +359,12 @@ class ScreenshotTest {
         LoadCache.put("year-review-$year", app.homeplay.data.YearReview.build(data, year))
         shot("year_review") { app.homeplay.ui.YearInReviewScreen(data, year, shareable = false) }
     }
+
+    @Test fun upNext() {
+        app.homeplay.data.UpNext.clear()
+        app.homeplay.data.UpNext.add(app.homeplay.data.UpNext.Entry("p1", "e1", "The Rest Is History: The Fall of Rome, Part 2", "The Rest Is History", 3500.0))
+        app.homeplay.data.UpNext.add(app.homeplay.data.UpNext.Entry("p2", "e2", "Why we sleep, with an expert", "Science Weekly", 1900.0))
+        app.homeplay.data.UpNext.add(app.homeplay.data.UpNext.Entry("p1", "e3", "Napoleon in Egypt", "The Rest Is History", 4100.0))
+        shot("up_next") { app.homeplay.ui.UpNextScreen() }
+    }
 }

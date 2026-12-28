@@ -69,15 +69,16 @@ object Abs {
         }
     }
 
-    private fun getText(path: String): String {
+    private fun getText(path: String): String = OfflineStore.fetch("abs", path, OfflineStore::isConnectionProblem, {
         if (Prefs.absToken.isEmpty()) loginBlocking()
         val req = Request.Builder().url(base() + path).build()
         Net.client.newCall(req).execute().use { r ->
             if (r.code == 404) throw NotFound()
+            if (r.code >= 500) throw IOException("Server error ${r.code}")
             if (!r.isSuccessful) throw IOException("Audiobookshelf error ${r.code}")
-            return r.body!!.string()
+            r.body!!.string()
         }
-    }
+    }) { it }
 
     private fun getJson(path: String) = JSONObject(getText(path))
     private fun getArray(path: String) = JSONArray(getText(path))
@@ -301,7 +302,17 @@ object Abs {
 
     /** Books, podcasts, authors and series matching a search. */
     suspend fun search(libraryId: String, q: String): List<AbsItem> = withContext(Dispatchers.IO) {
-        val o = getJson("/api/libraries/$libraryId/search?q=${URLEncoder.encode(q, "UTF-8")}&limit=12")
+        val o = try {
+            getJson("/api/libraries/$libraryId/search?q=${URLEncoder.encode(q, "UTF-8")}&limit=12")
+        } catch (e: IOException) {
+            if (e.message?.startsWith("No signal") != true) throw e
+            // No signal: look through the book and show lists saved on the phone.
+            val needle = q.trim().lowercase()
+            return@withContext OfflineStore.all("abs", "_api_libraries_").mapNotNull { runCatching { JSONObject(it).optJSONArray("results") }.getOrNull() }
+                .flatMap { it.objects() }.filter { it.str("libraryId") == libraryId }.map(::parseSummary)
+                .filter { "${it.title} ${it.author} ${it.series}".lowercase().contains(needle) }
+                .distinctBy { it.id }.take(24).toList()
+        }
         listOf("book", "podcast").flatMap { k ->
             o.optJSONArray(k)?.objects().orEmpty().mapNotNull { it.optJSONObject("libraryItem")?.let(::parseSummary) }
         }

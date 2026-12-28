@@ -32,8 +32,21 @@ object AudioFx {
     var bassAvailable by mutableStateOf(false)
         private set
 
+    private var session = 0
+    private var loud: android.media.audiofx.LoudnessEnhancer? = null
+
+    /** Voice boost for books and podcasts: lifts quiet speech (about +8 dB, without clipping loud parts). */
+    fun voiceBoost(on: Boolean) {
+        if (session == 0) return
+        runCatching {
+            if (on && loud == null) loud = android.media.audiofx.LoudnessEnhancer(session).apply { setTargetGain(800) }
+            loud?.enabled = on
+        }
+    }
+
     fun attach(audioSessionId: Int) {
         release()
+        session = audioSessionId
         try {
             val e = Equalizer(0, audioSessionId)
             eq = e
@@ -115,6 +128,8 @@ object AudioFx {
     fun release() {
         runCatching { eq?.release() }
         runCatching { bass?.release() }
+        runCatching { loud?.release() }
+        loud = null
         eq = null
         bass = null
     }

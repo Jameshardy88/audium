@@ -1,6 +1,8 @@
 package app.homeplay.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -118,6 +120,9 @@ fun SettingsScreen() {
             }
             GroupFooter("While you have signal, the next $ahead songs in your queue are saved to the phone so music keeps playing with no signal. Old ones are cleared out automatically.")
         }
+        item { OfflineLibraryGroup() }
+        item { SoundGroup() }
+        item { SleepGroup() }
         item {
             val nav = LocalNav.current
             var lyricsOnline by remember { mutableStateOf(Prefs.onlineLyrics) }
@@ -333,4 +338,94 @@ internal fun CastingGroup() {
         GroupField("Navidrome home address", nd, { nd = it; Prefs.castNdUrl = it }, placeholder = "http://192.168.1.20:4533", keyboard = KeyboardType.Uri)
     }
     GroupFooter("To cast, tap the Cast button at the top of the player and pick a speaker or TV. Chromecasts and Google speakers aren't on Tailscale, so they reach your NAS by its address on your home Wi-Fi: the same as the Tailscale addresses above, but with the NAS's home IP (find it in your router or the NAS's network settings). Casting works at home only.")
+}
+
+@Composable
+private fun OfflineLibraryGroup() {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var status by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf(Prefs.lastSnapshot) }
+    var quality by remember { mutableIntStateOf(Prefs.mobileBitrate) }
+    var menu by remember { mutableStateOf(false) }
+    GroupTitle("NO SIGNAL")
+    Group {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = !running) {
+                running = true
+                scope.launch {
+                    app.homeplay.data.LibrarySnapshot.run(ctx) { status = it }
+                    running = false
+                    last = Prefs.lastSnapshot
+                }
+            }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(if (running) "Saving library…" else "Save library for offline", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                val sub = when {
+                    running && status.isNotEmpty() -> status
+                    last > 0 -> "Last saved " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.UK).format(java.util.Date(last))
+                    else -> "Not saved yet"
+                }
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (running) androidx.compose.material3.CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+        }
+        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Box {
+            Row(Modifier.fillMaxWidth().clickable { menu = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Music on mobile data", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(app.homeplay.playback.MobileQuality.OPTIONS.firstOrNull { it.first == quality }?.second.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                app.homeplay.playback.MobileQuality.OPTIONS.forEach { (kbps, label) ->
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { quality = kbps; Prefs.mobileBitrate = kbps; menu = false })
+                }
+            }
+        }
+    }
+    GroupFooter("Audium keeps a copy of every list you open, so you can browse and search with no signal. Save library copies everything at once (just the lists, not the music, so it's small). It also happens overnight with the downloads. On mobile data, music streams at the quality you choose here to save data. Songs already saved on the phone always play at full quality.")
+}
+
+@Composable
+private fun SoundGroup() {
+    var silence by remember { mutableStateOf(Prefs.skipSilence) }
+    var voice by remember { mutableStateOf(Prefs.voiceBoost) }
+    var level by remember { mutableStateOf(Prefs.volumeLevelling) }
+    var smooth by remember { mutableStateOf(Prefs.smoothTransitions) }
+    GroupTitle("SOUND")
+    Group {
+        SwitchRow("Skip silence (books and podcasts)", silence) { silence = it; Prefs.skipSilence = it }
+        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        SwitchRow("Voice boost (books and podcasts)", voice) { voice = it; Prefs.voiceBoost = it }
+        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        SwitchRow("Even out music volume", level) { level = it; Prefs.volumeLevelling = it }
+        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        SwitchRow("Fade between songs", smooth) { smooth = it; Prefs.smoothTransitions = it }
+    }
+    GroupFooter("Skip silence trims the pauses, so you get through a book faster without speeding up the voice. Voice boost makes quiet narrators louder, handy in the car. Even out music volume uses the volume information in your music files so quiet and loud albums play at a similar level. Fade between songs gently fades each song out and the next one in, except within an album, where songs run straight on with no gap.")
+}
+
+@Composable
+private fun SleepGroup() {
+    var bedtime by remember { mutableStateOf(Prefs.bedtimeTimer) }
+    var mins by remember { mutableIntStateOf(Prefs.bedtimeMinutes) }
+    GroupTitle("SLEEP TIMER")
+    Group {
+        SwitchRow("Start automatically at night", bedtime) { bedtime = it; Prefs.bedtimeTimer = it }
+        if (bedtime) {
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Column(Modifier.padding(16.dp)) {
+                Text("Length: $mins minutes", style = MaterialTheme.typography.bodyLarge)
+                Slider(
+                    value = mins.toFloat(),
+                    onValueChange = { mins = (it / 5).roundToInt() * 5; Prefs.bedtimeMinutes = mins },
+                    valueRange = 10f..90f,
+                )
+            }
+        }
+    }
+    GroupFooter("The sleep timer now fades out over the last 30 seconds instead of stopping dead. While it's running, shake the phone to add 10 more minutes (it buzzes to confirm). With automatic start on, pressing play between 10pm and 5am starts the timer for you.")
 }

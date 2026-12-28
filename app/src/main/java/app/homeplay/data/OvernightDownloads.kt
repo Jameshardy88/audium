@@ -46,6 +46,9 @@ class OvernightDownloads(ctx: Context, params: WorkerParameters) : CoroutineWork
                 runCatching { Abs.detail(ctx, e.item.id) } // keeps the show's details on the phone for offline use
                 Downloads.download(ctx, e.item.id, listOf(DlFile(e.episode.ino, e.episode.ext, e.episode.title)), wifiOnly = true)
             }
+
+            // The whole library list, for browsing with no signal (about once a day).
+            if (System.currentTimeMillis() - Prefs.lastSnapshot > 20 * 3_600_000L) LibrarySnapshot.run(ctx)
             Result.success()
         } catch (e: Exception) {
             Result.retry()

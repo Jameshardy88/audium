@@ -83,6 +83,8 @@ object Playback {
                 Items.DURATION to s.duration,
                 Items.GENRE to s.genre,
                 Items.SONG_RADIO to radio,
+                Items.TRACK_GAIN to s.trackGain,
+                Items.ALBUM_GAIN to s.albumGain,
             ),
         )
     }
@@ -233,22 +235,7 @@ object Playback {
     // ---------- Sleep timer ----------
 
     /** When the sleep timer will pause playback (epoch millis), or 0 when off. */
-    var sleepAt by mutableLongStateOf(0L)
-        private set
-    private var sleepJob: Job? = null
+    val sleepAt: Long get() = SleepTimer.endsAt
 
-    fun setSleepTimer(minutes: Double) {
-        sleepJob?.cancel()
-        if (minutes <= 0) {
-            sleepAt = 0L
-            return
-        }
-        val ms = (minutes * 60_000).toLong()
-        sleepAt = System.currentTimeMillis() + ms
-        sleepJob = mainScope.launch {
-            delay(ms)
-            controller?.pause()
-            sleepAt = 0L
-        }
-    }
+    fun setSleepTimer(minutes: Double) = SleepTimer.start(minutes)
 }

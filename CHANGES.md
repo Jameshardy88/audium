@@ -1,5 +1,6 @@
-- Daily Mixes: up to 4 fresh playlists every morning on the Music tab, built from what you play.
-- Start radio: tap ⋯ on any song for an endless queue of similar songs from your library.
-- Year in Review: your year of listening as swipeable cards, from the top of Stats. Share any card as a picture.
-- Cast to a Chromecast, Google speaker or TV with the new button at the top of the player. Add your NAS's home addresses in Settings, Casting first.
-- Overnight downloads: while charging on Wi-Fi, Audium saves your current books, the next in a series and new episodes.
+- Car, lock screen and headphone buttons now skip back 10 seconds and forward 30 in books and podcasts, instead of jumping a whole chapter.
+- No signal: browse and search your whole library with no signal. Settings, No signal, Save library for offline (it also happens overnight).
+- Music on mobile data streams at lower quality to save data (Normal 192 kbps to start; change it in Settings, No signal).
+- Sound (Settings): skip silence and voice boost for books and podcasts, even out music volume, and fade between songs.
+- Sleep timer fades out gently, shake the phone to add 10 minutes, and can start by itself at night.
+- Podcast Up Next: tap the list button on any episode to line it up. Manage the list from the Podcasts tab or the player.

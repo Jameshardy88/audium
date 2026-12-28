@@ -30,6 +30,13 @@ object AppCache {
     fun dataSourceFactory(context: Context): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(get(context))
-            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(Net.client))
+            // The cache remembers songs by their normal link, so a song saved on Wi-Fi is still used
+            // on mobile data. Only songs fetched on mobile data come at the lower quality.
+            .setUpstreamDataSourceFactory(
+                androidx.media3.datasource.ResolvingDataSource.Factory(OkHttpDataSource.Factory(Net.client)) { spec ->
+                    val q = MobileQuality.adjust(context, spec.uri)
+                    if (q == spec.uri) spec else spec.withUri(q)
+                }
+            )
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 }

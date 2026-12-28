@@ -28,19 +28,53 @@ object Navidrome {
     /** Quick check that Navidrome answers and accepts the login. */
     fun pingBlocking(client: okhttp3.OkHttpClient) { call("ping", "", client) }
 
+    /** Library pages worth keeping for offline browsing (not random picks, play reports or changes). */
+    private fun keepsOffline(method: String) =
+        (method.startsWith("get") || method == "search3") && method !in setOf("getRandomSongs", "getSimilarSongs2", "getTopSongs", "getLyricsBySongId", "getLyrics")
+
     private fun call(method: String, params: String = "", client: okhttp3.OkHttpClient = Net.client): JSONObject {
-        client.newCall(Request.Builder().url(url(method, params)).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("Navidrome error ${r.code}")
-            val res = JSONObject(r.body!!.string()).getJSONObject("subsonic-response")
-            if (res.str("status") != "ok") {
-                val err = res.optJSONObject("error")
-                if (err?.optInt("code") == 40) {
-                    throw IOException("Wrong username or password. After a few wrong tries Navidrome blocks logins for a few minutes, so wait a bit before trying again.")
-                }
-                throw IOException(err?.str("message")?.ifEmpty { null } ?: "Navidrome error")
+        val fetchText = {
+            client.newCall(Request.Builder().url(url(method, params)).build()).execute().use { r ->
+                if (r.code >= 500) throw IOException("Server error ${r.code}")
+                if (!r.isSuccessful) throw IOException("Navidrome error ${r.code}")
+                val text = r.body!!.string()
+                check(JSONObject(text).getJSONObject("subsonic-response"))
+                text
             }
-            return res
         }
+        if (!keepsOffline(method) || client !== Net.client) return JSONObject(fetchText()).getJSONObject("subsonic-response")
+        return OfflineStore.fetch("nd", "$method?$params", OfflineStore::isConnectionProblem, fetchText) {
+            JSONObject(it).getJSONObject("subsonic-response")
+        }
+    }
+
+    private fun check(res: JSONObject) {
+        if (res.str("status") != "ok") {
+            val err = res.optJSONObject("error")
+            if (err?.optInt("code") == 40) {
+                throw IOException("Wrong username or password. After a few wrong tries Navidrome blocks logins for a few minutes, so wait a bit before trying again.")
+            }
+            throw IOException(err?.str("message")?.ifEmpty { null } ?: "Navidrome error")
+        }
+    }
+
+    /** Search with no signal: looks through everything saved for offline use. */
+    private fun offlineSearch(query: String): SearchResult {
+        val q = query.trim().lowercase()
+        fun hit(vararg s: String) = s.any { it.lowercase().contains(q) }
+        val artists = OfflineStore.all("nd", "getArtists").flatMap { body ->
+            JSONObject(body).getJSONObject("subsonic-response").optJSONObject("artists")?.optJSONArray("index")?.objects().orEmpty()
+                .flatMap { it.optJSONArray("artist")?.objects().orEmpty() }
+                .map { Artist(it.str("id"), it.str("name"), it.optInt("albumCount", 0), it.str("coverArt")) }
+        }.filter { hit(it.name) }.distinctBy { it.id }.take(10).toList()
+        val albumPages = OfflineStore.all("nd", "getAlbum").mapNotNull { JSONObject(it).getJSONObject("subsonic-response").optJSONObject("album") }.toList()
+        val listed = OfflineStore.all("nd", "getAlbumList2").flatMap {
+            JSONObject(it).getJSONObject("subsonic-response").optJSONObject("albumList2")?.optJSONArray("album")?.objects().orEmpty()
+        }
+        val albums = (albumPages.asSequence() + listed).map(::parseAlbum).filter { hit(it.name, it.artist) }.distinctBy { it.id }.take(20).toList()
+        val songs = albumPages.asSequence().flatMap { it.optJSONArray("song")?.objects().orEmpty() }.map(::parseSong)
+            .filter { hit(it.title, it.artist, it.album) }.distinctBy { it.id }.take(60).toList()
+        return SearchResult(artists, albums, songs)
     }
 
     suspend fun test() = withContext(Dispatchers.IO) { call("ping"); Unit }
@@ -129,8 +163,12 @@ object Navidrome {
     data class SearchResult(val artists: List<Artist>, val albums: List<Album>, val songs: List<Song>)
 
     suspend fun search(query: String): SearchResult = withContext(Dispatchers.IO) {
-        val r = call("search3", "query=${enc(query)}&albumCount=20&songCount=60&artistCount=10")
-            .optJSONObject("searchResult3") ?: JSONObject()
+        val r = try {
+            call("search3", "query=${enc(query)}&albumCount=20&songCount=60&artistCount=10")
+                .optJSONObject("searchResult3") ?: JSONObject()
+        } catch (e: IOException) {
+            if (e.message?.startsWith("No signal") == true) return@withContext offlineSearch(query) else throw e
+        }
         SearchResult(
             artists = r.optJSONArray("artist")?.objects()
                 ?.map { Artist(it.str("id"), it.str("name"), it.optInt("albumCount", 0), it.str("coverArt")) } ?: emptyList(),
@@ -227,6 +265,8 @@ object Navidrome {
         rating = o.optInt("userRating", 0),
         genre = o.str("genre"),
         artistId = o.str("artistId"),
+        trackGain = o.optJSONObject("replayGain")?.optDouble("trackGain", Double.NaN) ?: Double.NaN,
+        albumGain = o.optJSONObject("replayGain")?.optDouble("albumGain", Double.NaN) ?: Double.NaN,
     )
 
     private fun parsePlaylist(o: JSONObject) = Playlist(

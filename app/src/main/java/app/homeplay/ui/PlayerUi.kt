@@ -457,7 +457,8 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                         SmallToggle(if (marked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, "Bookmarks", false) { sheet = "bookmarks" }
                     }
                     if (chapters.isNotEmpty()) SmallToggle(Icons.AutoMirrored.Filled.FormatListBulleted, "Chapters", false) { sheet = "chapters" }
-                    else Spacer(Modifier.size(48.dp))
+                    else if (s.kind != "podcast") Spacer(Modifier.size(48.dp))
+                    if (s.kind == "podcast") SmallToggle(Icons.AutoMirrored.Filled.QueueMusic, "Up next", app.homeplay.data.UpNext.entries().isNotEmpty()) { sheet = "upnext" }
                 }
             }
             if (Playback.sleepAt > 0) {
@@ -527,6 +528,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                     }
                 }
                 "queue" -> QueueSheet(c) { sheet = null }
+                "upnext" -> app.homeplay.ui.UpNextSheet { sheet = null }
                 "bookmarks" -> BookmarksSheet(s, chapter?.title.orEmpty()) { sheet = null }
                 "radiohistory" -> app.homeplay.ui.RadioHistorySheet(s.mediaId.removePrefix("radio:"), if (s.subtitle != "Live radio") s.subtitle else s.title)
             }

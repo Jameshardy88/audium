@@ -18,6 +18,8 @@ object Items {
     const val HLS = "hls"            // radio stream in HLS format
     const val STATION = "station"
     const val GENRE = "genre"
+    const val TRACK_GAIN = "trackGain"
+    const val ALBUM_GAIN = "albumGain"
     const val SONG_RADIO = "songRadio" // part of a "radio from a song" queue, which tops itself up
 
     fun build(

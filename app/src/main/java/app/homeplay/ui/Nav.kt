@@ -23,6 +23,7 @@ sealed interface Screen {
     data object SearchAll : Screen
     data class MixPage(val mix: app.homeplay.data.Mixes.Mix) : Screen
     data object YearInReview : Screen
+    data object UpNext : Screen
     data class NewEpisodes(val libraryId: String) : Screen
 
     // Music
