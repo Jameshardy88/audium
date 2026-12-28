@@ -1,0 +1,53 @@
+package app.homeplay.ui
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.homeplay.data.AbsAuthor
+import app.homeplay.data.AbsItem
+import app.homeplay.data.AbsSeries
+import app.homeplay.data.Album
+import app.homeplay.data.Artist
+import app.homeplay.data.Playlist
+
+/** Every page in the app. Each tab keeps its own history of these. */
+sealed interface Screen {
+    // Tab home pages
+    data object MusicHome : Screen
+    data object BooksHome : Screen
+    data object PodcastsHome : Screen
+    data object Settings : Screen
+    data object RadioHome : Screen
+    data object Equalizer : Screen
+    data object LovedSongs : Screen
+    data object PodcastSearch : Screen
+    data class Stats(val section: String) : Screen
+    data object SearchAll : Screen
+    data class NewEpisodes(val libraryId: String) : Screen
+
+    // Music
+    data class AlbumList(val title: String, val type: String) : Screen
+    data class GenreAlbums(val genre: String) : Screen
+    data object Artists : Screen
+    data class ArtistPage(val artist: Artist) : Screen
+    data object Genres : Screen
+    data object Playlists : Screen
+    data class AlbumPage(val album: Album) : Screen
+    data class PlaylistPage(val playlist: Playlist) : Screen
+    data object MusicSearch : Screen
+
+    // Books and podcasts
+    data class BookGrid(val title: String, val libraryId: String, val filter: String?, val sort: String, val desc: Boolean) : Screen
+    data class SeriesList(val libraryId: String) : Screen
+    data class SeriesPage(val libraryId: String, val series: AbsSeries) : Screen
+    data class AuthorList(val libraryId: String) : Screen
+    data class AuthorPage(val libraryId: String, val author: AbsAuthor) : Screen
+    data class BookPage(val item: AbsItem) : Screen
+    data class PodcastPage(val item: AbsItem) : Screen
+}
+
+class Nav(
+    val push: (Screen) -> Unit,
+    val pop: () -> Unit,
+    val canPop: Boolean,
+)
+
+val LocalNav = staticCompositionLocalOf { Nav({}, {}, false) }

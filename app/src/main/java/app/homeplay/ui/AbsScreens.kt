@@ -1,0 +1,873 @@
+package app.homeplay.ui
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.core.text.HtmlCompat
+import app.homeplay.data.Abs
+import app.homeplay.data.WantToRead
+import app.homeplay.data.AbsAuthor
+import app.homeplay.data.AbsDetail
+import app.homeplay.data.AbsEpisodeRef
+import app.homeplay.data.AbsItem
+import app.homeplay.data.AbsLibrary
+import app.homeplay.data.AbsSeries
+import app.homeplay.data.Downloads
+import app.homeplay.data.Downloads.DlFile
+import app.homeplay.data.Downloads.DlState
+import app.homeplay.data.Prefs
+import app.homeplay.data.ServerProgress
+import app.homeplay.playback.Playback
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private fun friendlyLabel(id: String, label: String) = when (id) {
+    "recommended" -> "Suggested for You"
+    "continue-series" -> "Next in Your Series"
+    "listen-again" -> "Listen Again"
+    "discover" -> "Discover"
+    else -> label
+}
+
+internal fun CoroutineScope.resume(ctx: Context, itemId: String, episodeId: String? = null) = launch {
+    runCatching { Playback.resume(ctx, itemId, episodeId) }
+        .onFailure { Toast.makeText(ctx, "Couldn't start: ${it.message}", Toast.LENGTH_LONG).show() }
+}
+
+// ---------------------------------------------------------------- tiles
+
+@Composable
+fun BookTile(item: AbsItem, width: Dp = 140.dp, showPlay: Boolean = false) {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val p = Abs.progress[item.id]
+    val sub = when {
+        p?.isFinished == true -> "Finished"
+        p != null && p.progress > 0.005 && item.duration > 0 -> "${fmtLong(item.duration * (1 - p.progress))} left"
+        else -> item.author
+    }
+    CoverTile(
+        url = Abs.coverUrl(item.id),
+        title = item.title,
+        subtitle = sub,
+        width = width,
+        progress = p?.takeIf { !it.isFinished }?.progress?.toFloat(),
+        onPlay = if (showPlay) { { scope.resume(ctx, item.id) } } else null,
+    ) { nav.push(if (item.isPodcast) Screen.PodcastPage(item) else Screen.BookPage(item)) }
+}
+
+@Composable
+internal fun EpisodeTile(ref: AbsEpisodeRef, showPlay: Boolean) {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val p = Abs.progress[Abs.progressKey(ref.item.id, ref.episode.id)]
+    val sub = when {
+        p?.isFinished == true -> "Played"
+        p != null && p.progress > 0.005 && ref.episode.duration > 0 -> "${fmtLong(ref.episode.duration * (1 - p.progress))} left"
+        else -> ref.item.title
+    }
+    CoverTile(
+        url = Abs.coverUrl(ref.item.id),
+        title = ref.episode.title,
+        subtitle = sub,
+        width = 150.dp,
+        progress = p?.takeIf { !it.isFinished }?.progress?.toFloat(),
+        onPlay = if (showPlay) { { scope.resume(ctx, ref.item.id, ref.episode.id) } } else null,
+    ) { nav.push(Screen.PodcastPage(ref.item)) }
+}
+
+@Composable
+private fun SeriesTile(libraryId: String, s: AbsSeries, width: Dp = 140.dp) {
+    val nav = LocalNav.current
+    CoverTile(
+        url = s.books.firstOrNull()?.let { Abs.coverUrl(it.id) },
+        title = s.name,
+        subtitle = if (s.books.isNotEmpty()) if (s.books.size == 1) "1 book" else "${s.books.size} books" else null,
+        width = width,
+    ) { nav.push(Screen.SeriesPage(libraryId, s)) }
+}
+
+@Composable
+private fun AuthorTile(libraryId: String, a: AbsAuthor) {
+    val nav = LocalNav.current
+    CoverTile(Abs.authorImageUrl(a.id), a.name, null, width = 110.dp, circle = true) {
+        nav.push(Screen.AuthorPage(libraryId, a))
+    }
+}
+
+@Composable
+internal fun <T> TileRow(list: List<T>, tile: @Composable (T) -> Unit) {
+    LazyRow(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) { items(list) { tile(it) } }
+}
+
+// ---------------------------------------------------------------- library picker shared by both tabs
+
+@Composable
+private fun LibraryHome(
+    mediaType: String,
+    offline: List<AbsItem>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    body: @Composable (libraryId: String) -> Unit,
+) {
+    Loader(
+        cacheKey = "libs-$mediaType",
+        load = { Abs.libraries(mediaType) },
+        error = { msg, retry ->
+            Column {
+                if (offline.isNotEmpty()) {
+                    ShelfHeader("On This Phone")
+                    TileRow(offline) { BookTile(it, showPlay = !it.isPodcast) }
+                }
+                Message("Can't reach Audiobookshelf right now.\n$msg", "Try again", retry)
+            }
+        },
+    ) { libs: List<AbsLibrary> ->
+        if (libs.isEmpty()) {
+            Message(
+                if (mediaType == "book") "No audiobook library found on your Audiobookshelf server."
+                else "Your Audiobookshelf server has no podcast library yet. Create one on the Audiobookshelf website (Settings, Libraries, Add Library, media type Podcasts), then come back here.",
+            )
+        } else {
+            val current = libs.firstOrNull { it.id == selectedId } ?: libs.first()
+            Column {
+                if (libs.size > 1) {
+                    ChipRow { items(libs) { l -> Chip(l.name, l.id == current.id) { onSelect(l.id) } } }
+                }
+                body(current.id)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Books tab
+
+@Composable
+fun BooksHome() {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    ScreenScaffold(
+        title = "Books",
+        actions = {
+            IconButton(onClick = { nav.push(Screen.Stats("book")) }) { Icon(Icons.Filled.BarChart, "Listening stats", tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = { nav.push(Screen.SearchAll) }) { Icon(Icons.Filled.Search, "Search everything", tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.primary) }
+        },
+    ) {
+        if (!Prefs.absConfigured) {
+            item { Message("Add your Audiobookshelf server in Settings to see your books.", "Open Settings") { nav.push(Screen.Settings) } }
+            return@ScreenScaffold
+        }
+        item {
+            val offline = remember { Downloads.downloadedItems(ctx).filter { !it.isPodcast } }
+            var libId by rememberSaveable { mutableStateOf(Prefs.bookLibraryId) }
+            LibraryHome("book", offline, libId, { libId = it; Prefs.bookLibraryId = it }) { id -> BooksLibraryBody(id, offline) }
+        }
+    }
+}
+
+@Composable
+private fun WantToReadShelf(libraryId: String) {
+    val list = WantToRead.items.filter { it.libraryId.isEmpty() || it.libraryId == libraryId }
+    if (list.isEmpty()) return
+    ShelfHeader("Want to Read")
+    TileRow(list) { BookTile(it) }
+}
+
+internal data class BooksHomeData(val shelves: List<app.homeplay.data.AbsShelf>, val genres: List<String>)
+
+@Composable
+private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
+    val nav = LocalNav.current
+    Loader(
+        cacheKey = "books-home-$libraryId",
+        load = {
+            coroutineScope {
+                val shelves = async { Abs.personalized(libraryId) }
+                val filters = async { runCatching { Abs.filterData(libraryId) }.getOrNull() }
+                runCatching { Abs.refreshProgress() }
+                BooksHomeData(shelves.await(), filters.await()?.genres ?: emptyList())
+            }
+        },
+    ) { d ->
+        Column {
+            d.shelves.forEachIndexed { i, shelf ->
+                val label = friendlyLabel(shelf.id, shelf.label)
+                when {
+                    shelf.items.isNotEmpty() -> {
+                        val continuing = shelf.id == "continue-listening"
+                        ShelfHeader(label)
+                        TileRow(shelf.items) { BookTile(it, width = if (continuing) 160.dp else 140.dp, showPlay = continuing) }
+                    }
+                    shelf.series.isNotEmpty() -> {
+                        ShelfHeader(label) { nav.push(Screen.SeriesList(libraryId)) }
+                        TileRow(shelf.series) { SeriesTile(libraryId, it) }
+                    }
+                    shelf.authors.isNotEmpty() -> {
+                        ShelfHeader(label) { nav.push(Screen.AuthorList(libraryId)) }
+                        TileRow(shelf.authors) { AuthorTile(libraryId, it) }
+                    }
+                }
+                if (i == 0) WantToReadShelf(libraryId)
+                if (i == 0 && offline.isNotEmpty()) {
+                    ShelfHeader("On This Phone")
+                    TileRow(offline) { BookTile(it, showPlay = true) }
+                }
+            }
+            if (d.shelves.isEmpty() && offline.isNotEmpty()) {
+                ShelfHeader("On This Phone")
+                TileRow(offline) { BookTile(it, showPlay = true) }
+            }
+
+            if (d.genres.isNotEmpty()) {
+                ShelfHeader("Genres")
+                ChipRow {
+                    items(d.genres) { g ->
+                        Chip(g) { nav.push(Screen.BookGrid(g, libraryId, Abs.filter("genres", g), "media.metadata.title", false)) }
+                    }
+                }
+            }
+
+            ShelfHeader("Browse")
+            BrowseRow(Icons.AutoMirrored.Filled.LibraryBooks, "All Books") {
+                nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false))
+            }
+            BrowseRow(Icons.Filled.NewReleases, "Recently Added") {
+                nav.push(Screen.BookGrid("Recently Added", libraryId, null, "addedAt", true))
+            }
+            BrowseRow(Icons.Filled.HourglassTop, "In Progress") {
+                nav.push(Screen.BookGrid("In Progress", libraryId, Abs.filter("progress", "in-progress"), "media.metadata.title", false))
+            }
+            BrowseRow(Icons.Filled.TaskAlt, "Finished") {
+                nav.push(Screen.BookGrid("Finished", libraryId, Abs.filter("progress", "finished"), "media.metadata.title", false))
+            }
+            BrowseRow(Icons.Filled.AutoStories, "Series") { nav.push(Screen.SeriesList(libraryId)) }
+            BrowseRow(Icons.Filled.Person, "Authors") { nav.push(Screen.AuthorList(libraryId)) }
+        }
+    }
+}
+
+private val bookSorts = listOf(
+    "media.metadata.title" to "Title",
+    "media.metadata.authorName" to "Author",
+    "addedAt" to "Recently added",
+    "media.duration" to "Length",
+)
+
+@Composable
+fun BookGridScreen(s: Screen.BookGrid) {
+    val cols = gridColumns()
+    var sort by rememberSaveable { mutableStateOf(s.sort) }
+    var desc by rememberSaveable { mutableStateOf(s.desc) }
+    ScreenScaffold(title = s.title) {
+        item {
+            ChipRow {
+                items(bookSorts) { (key, label) ->
+                    Chip(label + if (sort == key) (if (desc) " ↓" else " ↑") else "", sort == key) {
+                        if (sort == key) desc = !desc else { sort = key; desc = key == "addedAt" }
+                    }
+                }
+            }
+        }
+        item {
+            Loader("grid-${s.libraryId}-${s.filter}-$sort-$desc", load = { Abs.items(s.libraryId, s.filter, sort, desc) }) { list ->
+                if (list.isEmpty()) Message("Nothing here yet.")
+                else Column { list.chunked(cols).forEach { row -> BookGridRow(row, cols) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookGridRow(row: List<AbsItem>, cols: Int) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        row.forEach { Box(Modifier.weight(1f)) { BookTile(it, width = 1000.dp) } }
+        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+fun SeriesListScreen(libraryId: String) {
+    val cols = gridColumns()
+    ScreenScaffold(title = "Series") {
+        item {
+            Loader("series-$libraryId", load = { Abs.seriesList(libraryId) }) { list ->
+                Column {
+                    list.chunked(cols).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            row.forEach { Box(Modifier.weight(1f)) { SeriesTile(libraryId, it, width = 1000.dp) } }
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SeriesScreen(libraryId: String, series: AbsSeries) {
+    ScreenScaffold(title = series.name) {
+        item {
+            Loader("series-books-${series.id}", load = { Abs.seriesBooks(libraryId, series.id) }) { books ->
+                Column {
+                    Text(
+                        "${books.size} ${if (books.size == 1) "book" else "books"} · ${fmtLong(books.sumOf { it.duration })}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    val next = books.firstOrNull { Abs.progress[it.id]?.isFinished != true }
+                    if (next != null) {
+                        val ctx = LocalContext.current
+                        val scope = rememberCoroutineScope()
+                        val started = (Abs.progress[next.id]?.progress ?: 0.0) > 0
+                        PillButton(
+                            if (started) "Continue: ${next.title}" else "Start: ${next.title}",
+                            onClick = { scope.resume(ctx, next.id) },
+                            icon = Icons.Filled.PlayArrow,
+                            primary = true,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                        )
+                    }
+                    books.forEachIndexed { i, b -> BookListRow(b, number = b.series.substringAfterLast('#', "").trim().ifEmpty { "${i + 1}" }) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookListRow(b: AbsItem, number: String?) {
+    val nav = LocalNav.current
+    val p = Abs.progress[b.id]
+    Row(
+        Modifier.fillMaxWidth().clickable { nav.push(Screen.BookPage(b)) }.padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (number != null) {
+            Text(number, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(34.dp))
+        }
+        Cover(Abs.coverUrl(b.id), Modifier.size(64.dp), corner = 8.dp, elevation = 4.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(b.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                when {
+                    p?.isFinished == true -> "Finished"
+                    p != null && p.progress > 0.005 -> "${fmtLong(b.duration * (1 - p.progress))} left"
+                    else -> fmtLong(b.duration)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (p != null && !p.isFinished && p.progress > 0.005) {
+                ThinProgress(p.progress.toFloat(), Modifier.padding(top = 6.dp).fillMaxWidth(0.7f))
+            }
+        }
+        if (p?.isFinished == true) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun ThinProgress(fraction: Float, modifier: Modifier = Modifier) {
+    LinearProgressIndicator(
+        progress = { fraction },
+        modifier = modifier.height(3.dp).clip(CircleShape),
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        drawStopIndicator = {},
+        gapSize = 0.dp,
+    )
+}
+
+@Composable
+fun AuthorListScreen(libraryId: String) {
+    val nav = LocalNav.current
+    ScreenScaffold(title = "Authors") {
+        item {
+            Loader("authors-$libraryId", load = { Abs.authors(libraryId) }) { list ->
+                Column {
+                    list.forEach { a ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { nav.push(Screen.AuthorPage(libraryId, a)) }.padding(horizontal = 20.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(48.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(a.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), style = MaterialTheme.typography.titleSmall)
+                                    }
+                                }
+                                Cover(Abs.authorImageUrl(a.id), Modifier.size(48.dp), shape = CircleShape)
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(a.name, style = MaterialTheme.typography.bodyLarge)
+                                Text(if (a.numBooks == 1) "1 book" else "${a.numBooks} books", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AuthorScreen(libraryId: String, author: AbsAuthor) {
+    val cols = gridColumns()
+    ScreenScaffold(title = author.name) {
+        item {
+            Loader("author-${author.id}", load = { Abs.items(libraryId, Abs.filter("authors", author.id)) }) { list ->
+                Column { list.chunked(cols).forEach { row -> BookGridRow(row, cols) } }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- book page
+
+@Composable
+fun BookScreen(item: AbsItem) {
+    val cover = Abs.coverUrl(item.id)
+    ScreenScaffold(title = item.title, largeTitle = false) {
+        item {
+            Box {
+                ArtBackdrop(cover)
+                Column(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 60.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Cover(cover, Modifier.fillMaxWidth(0.62f).aspectRatio(1f), corner = 12.dp, elevation = 24.dp)
+                    Spacer(Modifier.height(22.dp))
+                    Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                    if (item.author.isNotEmpty()) {
+                        Text(item.author, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp))
+                    }
+                }
+            }
+        }
+        item {
+            val ctx = LocalContext.current
+            Loader(
+                "book-${item.id}",
+                load = { Abs.detail(ctx, item.id) to runCatching { Abs.progress(item.id, null) }.getOrNull() },
+            ) { (d, serverProgress) -> BookBody(d, serverProgress) }
+        }
+    }
+}
+
+@Composable
+private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
+    val ctx = LocalContext.current
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    val tick = rememberTicker()
+    val id = d.item.id
+    val server = Abs.progress[id] ?: fetched
+    val resume = remember(tick, server) { Playback.resumePosition(id, server) }
+    val finished = server?.isFinished == true
+    val files = remember(d) { d.tracks.map { DlFile(it.ino, it.ext, d.item.title) } }
+    val dl = remember(tick, id) { Downloads.summary(ctx, id, files) }
+    val total = d.item.duration
+    val started = resume > 5 && !finished
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        val meta = listOfNotNull(
+            fmtLong(total).takeIf { total > 0 },
+            d.year.ifEmpty { null },
+            d.item.series.ifEmpty { null },
+        ).joinToString(" · ")
+        Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        if (d.narrator.isNotEmpty()) {
+            Text("Narrated by ${d.narrator}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+
+        if (d.tracks.isEmpty()) {
+            Message("This book has no audio files.")
+            return@Column
+        }
+
+        PillButton(
+            text = when {
+                started -> "Resume · ${fmtLong(total - resume)} left"
+                finished -> "Listen Again"
+                else -> "Play"
+            },
+            onClick = { Playback.playBook(ctx, d, if (finished) 0.0 else resume) },
+            icon = Icons.Filled.PlayArrow,
+            primary = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (started && total > 0) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                ThinProgress((resume / total).toFloat(), Modifier.weight(1f))
+                Spacer(Modifier.width(10.dp))
+                Text("${((resume / total) * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            when {
+                dl.complete -> PillButton("On Phone", onClick = { Downloads.deleteItem(ctx, id) }, icon = Icons.Filled.DownloadDone, modifier = Modifier.weight(1f))
+                dl.active -> PillButton("Saving ${(dl.fraction * 100).toInt()}%", onClick = {}, icon = Icons.Filled.Download, modifier = Modifier.weight(1f))
+                else -> PillButton(
+                    "Download",
+                    onClick = {
+                        scope.launch {
+                            runCatching { Downloads.download(ctx, id, files) }
+                                .onFailure { Toast.makeText(ctx, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }
+                    },
+                    icon = Icons.Filled.Download,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            PillButton(
+                if (finished) "Mark Unfinished" else "Mark Finished",
+                onClick = {
+                    scope.launch {
+                        runCatching { Abs.setFinished(id, null, total, !finished) }
+                            .onSuccess { if (!finished && Prefs.autoDeleteBooks) Downloads.deleteItem(ctx, id) }
+                            .onFailure { Toast.makeText(ctx, "Couldn't update: ${it.message}", Toast.LENGTH_LONG).show() }
+                    }
+                },
+                icon = if (finished) Icons.Filled.Replay else Icons.Filled.TaskAlt,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (!started && !finished) {
+            val wanted = WantToRead.contains(id)
+            Spacer(Modifier.height(10.dp))
+            PillButton(
+                if (wanted) "On Your Want to Read List" else "Want to Read",
+                onClick = { WantToRead.toggle(d.item) },
+                icon = if (wanted) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkAdd,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (dl.complete) {
+            Text("Saved on this phone. Tap On Phone to remove it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        }
+
+        if (d.genres.isNotEmpty() && d.item.libraryId.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                d.genres.take(3).forEach { g ->
+                    Chip(g) { nav.push(Screen.BookGrid(g, d.item.libraryId, Abs.filter("genres", g), "media.metadata.title", false)) }
+                }
+            }
+        }
+
+        if (d.description.isNotBlank()) {
+            var expanded by remember { mutableStateOf(false) }
+            Spacer(Modifier.height(22.dp))
+            Text("About", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                HtmlCompat.fromHtml(d.description, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 5,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { expanded = !expanded },
+            )
+            if (!expanded) {
+                Text("More", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { expanded = true }.padding(vertical = 4.dp))
+            }
+        }
+
+        if (d.chapters.size > 1) {
+            var all by remember { mutableStateOf(false) }
+            val current = if (started) d.chapters.indexOfLast { it.start <= resume } else -1
+            Spacer(Modifier.height(22.dp))
+            Text("Chapters", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(4.dp))
+            val shown = if (all) d.chapters else d.chapters.take(8)
+            shown.forEachIndexed { i, ch ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { Playback.playBook(ctx, d, ch.start) }.padding(vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (i == current) Icon(Icons.Filled.Equalizer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
+                    else Text("${i + 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(16.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        ch.title.ifEmpty { "Chapter ${i + 1}" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (i == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(fmt(ch.end - ch.start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            if (!all && d.chapters.size > 8) {
+                Text("Show all ${d.chapters.size} chapters", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { all = true }.padding(vertical = 12.dp))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+// ---------------------------------------------------------------- Podcasts tab
+
+@Composable
+fun PodcastsHome() {
+    val nav = LocalNav.current
+    val ctx = LocalContext.current
+    ScreenScaffold(
+        title = "Podcasts",
+        actions = {
+            if (Prefs.absConfigured) {
+                IconButton(onClick = { nav.push(Screen.Stats("podcast")) }) { Icon(Icons.Filled.BarChart, "Listening stats", tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = { nav.push(Screen.PodcastSearch) }) { Icon(Icons.Filled.AddCircleOutline, "Find new podcasts", tint = MaterialTheme.colorScheme.primary) }
+            }
+            IconButton(onClick = { nav.push(Screen.SearchAll) }) { Icon(Icons.Filled.Search, "Search everything", tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.primary) }
+        },
+    ) {
+        if (!Prefs.absConfigured) {
+            item { Message("Add your Audiobookshelf server in Settings to see your podcasts.", "Open Settings") { nav.push(Screen.Settings) } }
+            return@ScreenScaffold
+        }
+        item {
+            val offline = remember { Downloads.downloadedItems(ctx).filter { it.isPodcast } }
+            var libId by rememberSaveable { mutableStateOf(Prefs.podcastLibraryId) }
+            LibraryHome("podcast", offline, libId, { libId = it; Prefs.podcastLibraryId = it }) { id -> PodcastLibraryBody(id, offline) }
+        }
+    }
+}
+
+internal data class PodcastHomeData(val shelves: List<app.homeplay.data.AbsShelf>, val shows: List<AbsItem>, val fresh: List<AbsEpisodeRef> = emptyList())
+
+@Composable
+private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
+    val cols = gridColumns()
+    Loader(
+        cacheKey = "pod-home-$libraryId",
+        load = {
+            coroutineScope {
+                val shelves = async { runCatching { Abs.personalized(libraryId) }.getOrDefault(emptyList()) }
+                val shows = async { Abs.items(libraryId) }
+                val fresh = async { runCatching { Abs.recentEpisodes(libraryId) }.getOrDefault(emptyList()) }
+                runCatching { Abs.refreshProgress() }
+                PodcastHomeData(shelves.await(), shows.await(), fresh.await())
+            }
+        },
+    ) { d ->
+        val nav = LocalNav.current
+        Column {
+            val newOnes = unplayed(d.fresh).filter { e -> d.shelves.none { it.id == "continue-listening" && it.episodes.any { x -> x.episode.id == e.episode.id } } }
+            if (newOnes.isNotEmpty()) {
+                ShelfHeader("New Episodes") { nav.push(Screen.NewEpisodes(libraryId)) }
+                TileRow(newOnes.take(15)) { EpisodeTile(it, showPlay = true) }
+            }
+            d.shelves.filter { it.episodes.isNotEmpty() && it.id != "newest-episodes" }.forEach { shelf ->
+                ShelfHeader(friendlyLabel(shelf.id, shelf.label))
+                TileRow(shelf.episodes) { EpisodeTile(it, showPlay = true) }
+            }
+            if (offline.isNotEmpty()) {
+                ShelfHeader("On This Phone")
+                TileRow(offline) { BookTile(it) }
+            }
+            ShelfHeader("Your Shows")
+            d.shows.chunked(cols).forEach { row -> BookGridRow(row, cols) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- podcast page
+
+@Composable
+fun PodcastScreen(item: AbsItem) {
+    val cover = Abs.coverUrl(item.id)
+    val ctx = LocalContext.current
+    ScreenScaffold(title = item.title, largeTitle = false) {
+        item {
+            Box {
+                ArtBackdrop(cover)
+                Column(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 60.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Cover(cover, Modifier.fillMaxWidth(0.5f).aspectRatio(1f), corner = 12.dp, elevation = 24.dp)
+                    Spacer(Modifier.height(20.dp))
+                    Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                    if (item.author.isNotEmpty()) {
+                        Text(item.author, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+        item {
+            Loader("podcast-${item.id}", load = { Abs.detail(ctx, item.id) }) { d -> PodcastBody(d) }
+        }
+    }
+}
+
+@Composable
+private fun PodcastBody(d: AbsDetail) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tick = rememberTicker()
+    val dateFormat = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
+    val playingId = rememberSnap()?.mediaId
+
+    Column {
+        val latest = d.episodes.firstOrNull()
+        if (latest != null) {
+            PillButton(
+                "Latest Episode",
+                onClick = { Playback.playEpisode(ctx, d, latest, Playback.resumePosition(Abs.progressKey(d.item.id, latest.id), Abs.progress[Abs.progressKey(d.item.id, latest.id)])) },
+                icon = Icons.Filled.PlayArrow,
+                primary = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
+        if (d.description.isNotBlank()) {
+            var expanded by remember { mutableStateOf(false) }
+            Text(
+                HtmlCompat.fromHtml(d.description, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+        ShelfHeader("Episodes")
+        d.episodes.forEach { ep ->
+            val key = Abs.progressKey(d.item.id, ep.id)
+            val p = Abs.progress[key]
+            val state = remember(tick, ep.id) { Downloads.state(ctx, d.item.id, ep.ino, ep.ext) }
+            val playing = playingId == "absp:${d.item.id}:${ep.id}"
+            Column(
+                Modifier.fillMaxWidth()
+                    .clickable { Playback.playEpisode(ctx, d, ep, Playback.resumePosition(key, p)) }
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                if (ep.publishedAt > 0) {
+                    Text(dateFormat.format(Date(ep.publishedAt)).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    ep.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 3.dp),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.primary) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (playing) Icons.Filled.Equalizer else Icons.Filled.PlayArrow, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                when {
+                                    p?.isFinished == true -> "Played"
+                                    p != null && p.progress > 0.005 -> "${fmtLong(ep.duration * (1 - p.progress))} left"
+                                    else -> fmtLong(ep.duration)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                    if (p != null && !p.isFinished && p.progress > 0.005) {
+                        Spacer(Modifier.width(10.dp))
+                        ThinProgress(p.progress.toFloat(), Modifier.width(60.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    when (state) {
+                        DlState.Done -> IconButton(onClick = { Downloads.deleteFile(ctx, d.item.id, ep.ino, ep.ext) }) {
+                            Icon(Icons.Filled.DownloadDone, "Saved on phone, tap to remove", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        is DlState.Active -> CircularProgressIndicator(progress = { state.fraction }, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                        DlState.None -> IconButton(onClick = {
+                            scope.launch {
+                                runCatching { Downloads.download(ctx, d.item.id, listOf(DlFile(ep.ino, ep.ext, ep.title))) }
+                                    .onFailure { Toast.makeText(ctx, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                            }
+                        }) {
+                            Icon(Icons.Filled.Download, "Save to phone", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(start = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}

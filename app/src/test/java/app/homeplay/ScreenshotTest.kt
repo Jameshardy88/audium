@@ -1,0 +1,345 @@
+package app.homeplay
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.media3.exoplayer.ExoPlayer
+import app.homeplay.data.Abs
+import app.homeplay.data.AbsChapter
+import app.homeplay.data.AbsDetail
+import app.homeplay.data.AbsEpisode
+import app.homeplay.data.AbsEpisodeRef
+import app.homeplay.data.AbsItem
+import app.homeplay.data.AbsLibrary
+import app.homeplay.data.AbsSeries
+import app.homeplay.data.AbsShelf
+import app.homeplay.data.AbsTrack
+import app.homeplay.data.Album
+import app.homeplay.data.Playlist
+import app.homeplay.data.Prefs
+import app.homeplay.data.ServerProgress
+import app.homeplay.data.Song
+import app.homeplay.playback.Playback
+import app.homeplay.ui.AlbumScreen
+import app.homeplay.ui.BookScreen
+import app.homeplay.ui.BooksHome
+import app.homeplay.ui.BooksHomeData
+import app.homeplay.ui.HomeplayTheme
+import app.homeplay.ui.LoadCache
+import app.homeplay.ui.LocalNav
+import app.homeplay.ui.MiniPlayer
+import app.homeplay.ui.MusicHome
+import app.homeplay.ui.MusicHomeData
+import app.homeplay.ui.Nav
+import app.homeplay.ui.NowPlaying
+import app.homeplay.ui.PodcastHomeData
+import app.homeplay.ui.PodcastsHome
+import app.homeplay.ui.SettingsScreen
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.intercept.Interceptor
+import coil.request.ImageResult
+import coil.request.SuccessResult
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Renders the main screens with sample data and saves PNGs to build/shots, to check the design. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-night-xxhdpi")
+class ScreenshotTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val palette = listOf(
+        0xFF8E2DE2.toInt() to 0xFF4A00E0.toInt(),
+        0xFFF7971E.toInt() to 0xFFB33F00.toInt(),
+        0xFF11998E.toInt() to 0xFF0B4F44.toInt(),
+        0xFFEE0979.toInt() to 0xFF5B0E2D.toInt(),
+        0xFF2193B0.toInt() to 0xFF0F3443.toInt(),
+        0xFFC6A15B.toInt() to 0xFF3E2C12.toInt(),
+        0xFF614385.toInt() to 0xFF516395.toInt(),
+        0xFFE65C00.toInt() to 0xFF6B1D00.toInt(),
+    )
+
+    private fun art(key: String): Bitmap {
+        val (a, b) = palette[(key.hashCode() and 0x7fffffff) % palette.size]
+        val bmp = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint().apply { shader = LinearGradient(0f, 0f, 300f, 300f, a, b, Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 0f, 300f, 300f, p)
+        val ring = Paint().apply { color = 0x33FFFFFF; style = Paint.Style.STROKE; strokeWidth = 18f; isAntiAlias = true }
+        c.drawCircle(220f, 90f, 60f, ring)
+        return bmp
+    }
+
+    @Before
+    fun setUp() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Prefs.init(ctx)
+        Prefs.ndUrl = "http://127.0.0.1:9"; Prefs.ndUser = "me"; Prefs.ndPass = "x"
+        Prefs.absUrl = "http://127.0.0.1:9"; Prefs.absUser = "me"; Prefs.absPass = "x"; Prefs.absToken = "x"
+        Prefs.bookLibraryId = "lib1"; Prefs.podcastLibraryId = "pod1"
+        Coil.setImageLoader(
+            ImageLoader.Builder(ctx).components {
+                add(object : Interceptor {
+                    override suspend fun intercept(chain: Interceptor.Chain): ImageResult =
+                        SuccessResult(BitmapDrawable(ctx.resources, art(chain.request.data.toString().substringBefore("?width").substringBefore("&size"))), chain.request, DataSource.MEMORY)
+                })
+            }.build()
+        )
+        seed()
+    }
+
+    private val books = listOf(
+        AbsItem("b1", "Project Hail Mary", "Andy Weir", 58000.0, false, libraryId = "lib1"),
+        AbsItem("b2", "The Way of Kings", "Brandon Sanderson", 163000.0, false, "The Stormlight Archive #1", "lib1"),
+        AbsItem("b3", "Dune", "Frank Herbert", 76000.0, false, libraryId = "lib1"),
+        AbsItem("b4", "Leviathan Wakes", "James S. A. Corey", 72000.0, false, "The Expanse #1", "lib1"),
+        AbsItem("b5", "Piranesi", "Susanna Clarke", 30000.0, false, libraryId = "lib1"),
+        AbsItem("b6", "The Hobbit", "J. R. R. Tolkien", 40000.0, false, libraryId = "lib1"),
+    )
+
+    private val detail = AbsDetail(
+        item = books[0].copy(series = ""),
+        description = "<p>Ryland Grace is the sole survivor on a desperate, last-chance mission, and if he fails, humanity and the earth itself will perish.</p>",
+        narrator = "Ray Porter",
+        year = "2021",
+        genres = listOf("Science Fiction", "Adventure", "Humor"),
+        tracks = listOf(AbsTrack("1", "m4b", 58000.0, 0.0)),
+        chapters = (0 until 14).map { AbsChapter(it * 4100.0, (it + 1) * 4100.0, "Chapter ${it + 1}") },
+        episodes = emptyList(),
+    )
+
+    private val albums = listOf(
+        Album("a1", "Random Access Memories", "Daft Punk", "ar1", "c1", 13, 2013, "Electronic", 4500),
+        Album("a2", "In Rainbows", "Radiohead", "ar2", "c2", 10, 2007, "Alternative", 2600),
+        Album("a3", "Blonde", "Frank Ocean", "ar3", "c3", 17, 2016, "R&B", 3600),
+        Album("a4", "Currents", "Tame Impala", "ar4", "c4", 13, 2015, "Psychedelic", 3100),
+        Album("a5", "Rumours", "Fleetwood Mac", "ar5", "c5", 11, 1977, "Rock", 2400),
+    )
+
+    private val songs = listOf(
+        "Give Life Back to Music", "The Game of Love", "Giorgio by Moroder", "Within", "Instant Crush",
+        "Lose Yourself to Dance", "Touch", "Get Lucky", "Beyond",
+    ).mapIndexed { i, t -> Song("s$i", t, "Daft Punk", "Random Access Memories", "a1", "c1", 240 + i * 17, i + 1) }
+
+    private fun seed() {
+        Abs.progress = mapOf(
+            "b1" to ServerProgress(23000.0, 0.4, 1, false),
+            "b2" to ServerProgress(40000.0, 0.25, 1, false),
+            "b6" to ServerProgress(40000.0, 1.0, 1, true),
+        )
+        Abs.details["b1"] = detail
+        if (app.homeplay.data.WantToRead.items.isEmpty()) {
+            app.homeplay.data.WantToRead.toggle(books[4]); app.homeplay.data.WantToRead.toggle(books[2])
+        }
+        LoadCache.put("music-home", MusicHomeData(albums, albums.reversed(), albums.shuffled(java.util.Random(3)), albums, listOf(Playlist("p1", "Driving", 42, "pc1", 9000), Playlist("p2", "Chill", 30, "pc2", 6000))))
+        LoadCache.put("libs-book", listOf(AbsLibrary("lib1", "Audiobooks", "book")))
+        LoadCache.put(
+            "books-home-lib1",
+            BooksHomeData(
+                listOf(
+                    AbsShelf("continue-listening", "Continue Listening", items = books.take(2)),
+                    AbsShelf("continue-series", "Continue Series", series = listOf(AbsSeries("s1", "The Expanse", listOf(books[3])), AbsSeries("s2", "The Stormlight Archive", listOf(books[1])))),
+                    AbsShelf("recently-added", "Recently Added", items = books.drop(2)),
+                    AbsShelf("recommended", "Recommended", items = books.reversed()),
+                ),
+                listOf("Fantasy", "Science Fiction", "Thriller", "Classics", "Non-fiction"),
+            ),
+        )
+        LoadCache.put("book-b1", detail to ServerProgress(23000.0, 0.4, 1, false))
+        LoadCache.put("album-a1", songs)
+        val pod = AbsItem("pc1", "The Daily Tech", "Tech Media", 0.0, true, libraryId = "pod1")
+        LoadCache.put("libs-podcast", listOf(AbsLibrary("pod1", "Podcasts", "podcast")))
+        LoadCache.put(
+            "pod-home-pod1",
+            PodcastHomeData(
+                listOf(AbsShelf("continue-listening", "Continue Listening", episodes = listOf(AbsEpisodeRef(pod, AbsEpisode("e1", "Inside the new chips", "1", "mp3", 2400.0, 0))))),
+                listOf(pod, pod.copy(id = "pc2", title = "History Hour"), pod.copy(id = "pc3", title = "Science Weekly")),
+                listOf(
+                    AbsEpisodeRef(pod.copy(id = "pc2", title = "History Hour"), AbsEpisode("e2", "The fall of Rome, part 3", "2", "mp3", 3100.0, 0)),
+                    AbsEpisodeRef(pod.copy(id = "pc3", title = "Science Weekly"), AbsEpisode("e3", "Why octopuses dream", "3", "mp3", 1900.0, 0)),
+                ),
+            ),
+        )
+    }
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            HomeplayTheme {
+                CompositionLocalProvider(LocalNav provides Nav({}, {}, true)) { content() }
+            }
+        }
+        repeat(10) {
+            rule.mainClock.advanceTimeBy(250)
+            Thread.sleep(120)
+        }
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bmp)) }
+        val dir = File("build/shots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun musicHome() = shot("1_music_home") {
+        Box(Modifier.fillMaxSize()) {
+            MusicHome()
+        }
+    }
+
+    @Test fun booksHome() = shot("2_books_home") { BooksHome() }
+
+    @Test fun bookPage() = shot("3_book_page") { BookScreen(books[0]) }
+
+    @Test fun albumPage() = shot("4_album_page") { AlbumScreen(albums[0]) }
+
+    @Test fun podcastsHome() = shot("5_podcasts_home") { PodcastsHome() }
+
+    @Test fun settings() = shot("6_settings") { SettingsScreen() }
+
+    @Test fun nowPlayingBook() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        Playback.playBook(RuntimeEnvironment.getApplication(), detail, 0.0) // no controller: no-op, but caches details
+        player.setMediaItems(
+            listOf(
+                app.homeplay.playback.Items.build(
+                    "abs:b1:1", android.net.Uri.parse("http://127.0.0.1:9/x"), detail.item.title, detail.item.author, null,
+                    Abs.coverUrl("b1"),
+                    androidx.core.os.bundleOf("kind" to "book", "itemId" to "b1", "startOffset" to 0.0, "total" to 58000.0),
+                )
+            ),
+            0, 23_000_000L,
+        )
+        player.playWhenReady = true
+        shot("7_now_playing_book") { NowPlaying(onClose = {}, player = player) }
+    }
+
+    @Test fun nowPlayingMusic() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(songs.map { s ->
+            app.homeplay.playback.Items.build(
+                "nd:${s.id}", android.net.Uri.parse("http://127.0.0.1:9/${s.id}"), s.title, s.artist, s.album,
+                "http://127.0.0.1:9/cover/c1", androidx.core.os.bundleOf("kind" to "music"),
+            )
+        }, 7, 95_000L)
+        player.playWhenReady = true
+        shot("8_now_playing_music") { NowPlaying(onClose = {}, player = player) }
+    }
+
+    @Test fun miniPlayer() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(listOf(
+            app.homeplay.playback.Items.build(
+                "nd:s1", android.net.Uri.parse("http://127.0.0.1:9/s1"), "Get Lucky", "Daft Punk", "RAM",
+                "http://127.0.0.1:9/cover/c1", androidx.core.os.bundleOf("kind" to "music"),
+            )
+        ), 0, 60_000L)
+        shot("9_mini_player") {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.align(Alignment.BottomCenter)) { MiniPlayer(onOpen = {}, player = player) }
+            }
+        }
+    }
+
+    @Test fun radioHome() {
+        LoadCache.put("radio-popular", listOf(
+            app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "", "rock, classic rock", "GB", false),
+            app.homeplay.data.Station("r2", "Absolute Radio", "http://x/2", "", "pop, rock", "GB", false),
+            app.homeplay.data.Station("r3", "BBC Radio 2", "http://x/3", "", "adult contemporary", "GB", true),
+        ))
+        app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "", "rock, classic rock", "GB", false))
+        shot("10_radio") { app.homeplay.ui.RadioHome() }
+    }
+
+    @Test fun nowPlayingRadio() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(listOf(app.homeplay.playback.Playback.stationItem(
+            app.homeplay.data.Station("r1", "Planet Rock", "http://127.0.0.1:9/r", "http://127.0.0.1:9/logo", "rock", "GB", false)
+        )))
+        player.playWhenReady = true
+        shot("11_now_playing_radio") { NowPlaying(onClose = {}, player = player) }
+    }
+
+    private fun fakeStats(): app.homeplay.data.Stats.Data {
+        val rnd = java.util.Random(7)
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        val plays = mutableListOf<app.homeplay.data.Play>()
+        val bookList = listOf(
+            Triple("b1", "Project Hail Mary", "Andy Weir"), Triple("b2", "The Way of Kings", "Brandon Sanderson"),
+            Triple("b3", "Dune", "Frank Herbert"), Triple("b4", "Leviathan Wakes", "James S. A. Corey"),
+        )
+        val artists = listOf("Daft Punk", "Radiohead", "Fleetwood Mac", "Tame Impala", "Foo Fighters", "AC/DC")
+        for (d in 0 until 400) {
+            if (rnd.nextInt(10) < 2) continue
+            val base = now - d * day - rnd.nextInt(10) * 3_600_000L
+            val b = bookList[(d / 25) % bookList.size]
+            plays += app.homeplay.data.Play("x$d", "book", b.first, "", b.second, b.third, if (b.first == "b4") "The Expanse" else "", listOf(if (d % 3 == 0) "Fantasy" else "Science Fiction"), "Ray Porter", base, base, 1200.0 + rnd.nextInt(5400), 0.0, 0.0, 50000.0, 1)
+            if (d % 2 == 0) plays += app.homeplay.data.Play("p$d", "podcast", "pc1", "e$d", "Episode $d", "The Daily Tech", "The Daily Tech", listOf("Technology"), "", base - 7_200_000, base, 900.0 + rnd.nextInt(1800), 0.0, 0.0, 2400.0, 1)
+            repeat(rnd.nextInt(8)) { i ->
+                val a = artists[rnd.nextInt(artists.size)]
+                plays += app.homeplay.data.Play("m$d-$i", "music", "s${rnd.nextInt(20)}", "", "Song ${rnd.nextInt(20)}", a, "$a Greatest", listOf("Rock"), "", base - 3_600_000 * 3, base, 200.0, 0.0, 0.0, 220.0, 1)
+            }
+            if (d % 4 == 0) plays += app.homeplay.data.Play("r$d", "radio", "r1", "", "Planet Rock", "Planet Rock", "", emptyList(), "", base - 3_600_000 * 5, base, 1800.0, 0.0, 0.0, 0.0, 1)
+        }
+        val finished = listOf(
+            app.homeplay.data.Stats.Finished("b1", "", now - 5 * day), app.homeplay.data.Stats.Finished("b3", "", now - 12 * day),
+            app.homeplay.data.Stats.Finished("b2", "", now - 40 * day),
+        )
+        return app.homeplay.data.Stats.Data(plays.sortedBy { it.started }, finished, albums.take(3).map { it.copy(playCount = 40) }, true)
+    }
+
+    @Test fun statsAll() {
+        LoadCache.put("stats", fakeStats())
+        shot("12_stats_all") { app.homeplay.ui.StatsScreen("all", fakeStats()) }
+    }
+
+    @Test fun statsBooks() {
+        LoadCache.put("stats", fakeStats())
+        shot("13_stats_books") { app.homeplay.ui.StatsScreen("book", fakeStats()) }
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h3000dp-night-xxhdpi")
+    fun statsMusicTall() = shot("14_stats_music_tall") { app.homeplay.ui.StatsScreen("music", fakeStats()) }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h3600dp-night-xxhdpi")
+    fun statsAllTall() = shot("15_stats_all_tall") { app.homeplay.ui.StatsScreen("all", fakeStats()) }
+
+    @Test fun serverBanner() {
+        app.homeplay.data.ServerStatus.issue = app.homeplay.data.ServerStatus.Issue("Can't reach your NAS", "Tailscale looks to be off. Open the Tailscale app and switch it on.")
+        shot("server_banner") { Box(Modifier.fillMaxSize()) { app.homeplay.ui.ServerBanner {} } }
+        app.homeplay.data.ServerStatus.issue = null
+    }
+
+    @Config(qualifiers = "h2600dp")
+    @Test fun settingsTall() = shot("settings_tall") { SettingsScreen() }
+
+    @Config(qualifiers = "h1400dp")
+    @Test fun podcastsTall() = shot("podcasts_tall") { PodcastsHome() }
+
+    @Config(qualifiers = "h1600dp")
+    @Test fun booksTall() = shot("books_tall") { BooksHome() }
+}

@@ -1,0 +1,617 @@
+package app.homeplay.playback
+
+import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import app.homeplay.data.Abs
+import app.homeplay.data.AppScope
+import app.homeplay.data.Downloads
+import app.homeplay.data.WantToRead
+import app.homeplay.data.RadioHistory
+import app.homeplay.data.ListenLog
+import app.homeplay.data.Navidrome
+import app.homeplay.data.Net
+import app.homeplay.data.Prefs
+import app.homeplay.data.Radio
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
+
+/**
+ * Plays audio in the background, shows the media notification and lock screen controls,
+ * and offers a browsable library to Android Auto.
+ */
+class PlaybackService : MediaLibraryService() {
+
+    private var session: MediaLibrarySession? = null
+    private lateinit var player: ExoPlayer
+    private lateinit var prefetcher: Prefetcher
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var deviceCallback: AudioDeviceCallback? = null
+    private var pausedAt = 0L
+
+    // Play reporting for music
+    private var scrobbledId: String? = null
+    private var nowPlayingSentFor: String? = null
+    private var songStartedAt = 0L
+
+    // Radio reconnects
+    private var radioRetries = 0
+
+    // Car and headphones
+    private var pausedByDisconnect = false
+    private var disconnectedAt = 0L
+    private var userPausedAt = 0L
+
+    // Listening log for stats
+    private var logId: String? = null
+    private var logItemId: String? = null
+    private var logTickAt = 0L
+    private var logPausedAt = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        val cacheFactory = AppCache.dataSourceFactory(this)
+        val normal = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, cacheFactory))
+        // Live radio streams never end, so they skip the song cache.
+        val live = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Net.client)))
+
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(SplitSourceFactory(normal, live))
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true,
+            )
+            // Pause the moment audio would switch from the car or headphones to the phone speaker.
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(30_000)
+            .build()
+
+        // A fixed audio session so the equaliser can attach before anything plays.
+        val sessionId = Util.generateAudioSessionIdV21(this)
+        player.setAudioSessionId(sessionId)
+        AudioFx.attach(sessionId)
+
+        prefetcher = Prefetcher(player, cacheFactory, scope)
+        player.addListener(prefetcher)
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) {
+                    userPausedAt = System.currentTimeMillis()
+                    if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) markDisconnected()
+                    LastQueue.save(this@PlaybackService, player)
+                } else {
+                    pausedByDisconnect = false
+                    rewindAfterPause()
+                    userPausedAt = 0L
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) {
+                    logTick()
+                    logPausedAt = System.currentTimeMillis()
+                    saveProgress(finished = false)
+                    pausedAt = System.currentTimeMillis()
+                    syncSessionsSoon()
+                } else {
+                    logResume()
+                    if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30_000) catchUpWithServer()
+                    reportNowPlaying()
+                    radioRetries = 0
+                }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    saveProgress(finished = true)
+                    removeFinishedDownload()
+                }
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                val ex = player.currentMediaItem?.mediaMetadata?.extras ?: return
+                if (ex.getString(Items.KIND) != "radio") return
+                val id = player.currentMediaItem?.mediaId?.removePrefix("radio:") ?: return
+                // Stations send "Artist - Title" as the stream title.
+                val text = mediaMetadata.title?.toString().orEmpty()
+                RadioHistory.add(id, ex.getString(Items.STATION).orEmpty(), text)
+            }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = applySmartShuffle(force = true)
+
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) applySmartShuffle(force = false)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                LastQueue.save(this@PlaybackService, player)
+                logTick()
+                logId = null
+                if (player.isPlaying) logResume()
+                saveProgress(finished = false)
+                songStartedAt = System.currentTimeMillis()
+                scrobbledId = null
+                reportNowPlaying()
+                // Books keep your chosen speed; music and radio always play at normal speed.
+                val kind = mediaItem?.mediaMetadata?.extras?.getString(Items.KIND)
+                val itemId = mediaItem?.mediaMetadata?.extras?.getString(Items.ITEM)
+                Playback.currentItemId = itemId
+                if (kind == "book" && itemId != null) WantToRead.remove(itemId)
+                val speed = if (kind == "book" || kind == "podcast") Prefs.speedFor(itemId, itemId?.let { Abs.details[it]?.narrator }) else 1f
+                if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                // Radio streams drop when signal does. Reconnect a few times before giving up.
+                val kind = player.currentMediaItem?.mediaMetadata?.extras?.getString(Items.KIND)
+                if (kind == "radio" && player.playWhenReady && radioRetries < 6) {
+                    radioRetries++
+                    scope.launch {
+                        delay(3_000L * radioRetries)
+                        player.prepare()
+                        player.play()
+                    }
+                }
+            }
+        })
+
+        val bitmapLoader = DataSourceBitmapLoader(
+            MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()),
+            OkHttpDataSource.Factory(Net.client),
+        )
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+            .setBitmapLoader(bitmapLoader)
+            .build()
+
+        watchAudioDevices()
+
+        scope.launch {
+            while (isActive) {
+                delay(5_000)
+                if (player.isPlaying) {
+                    logTick()
+                    checkScrobble()
+                    if (System.currentTimeMillis() / 5_000 % 3 == 0L) saveProgress(finished = false)
+                }
+            }
+        }
+    }
+
+    /**
+     * Second safety net next to the "becoming noisy" signal: if any Bluetooth, wired or USB
+     * output disappears while we are playing, pause.
+     */
+    private fun watchAudioDevices() {
+        val am = getSystemService(AudioManager::class.java)
+        val cb = object : AudioDeviceCallback() {
+            private var initialListSeen = false
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                val lostExternal = removedDevices.orEmpty().any { it.isSink && it.type in EXTERNAL_OUTPUTS }
+                if (lostExternal && player.playWhenReady) {
+                    player.pause()
+                    markDisconnected()
+                }
+            }
+
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                // The first call just lists what's already connected; ignore it.
+                if (!initialListSeen) { initialListSeen = true; return }
+                val bluetooth = addedDevices.orEmpty().any { it.isSink && it.type in BLUETOOTH_OUTPUTS }
+                if (!bluetooth || !pausedByDisconnect || !Prefs.autoResume) return
+                if (player.playWhenReady || player.mediaItemCount == 0) return
+                // Only carry on within 12 hours of the connection dropping.
+                if (System.currentTimeMillis() - disconnectedAt > 12 * 3_600_000L) return
+                scope.launch {
+                    delay(2_000) // give the car a moment to switch its audio over
+                    if (pausedByDisconnect && !player.playWhenReady) {
+                        player.prepare()
+                        player.play()
+                    }
+                }
+            }
+        }
+        am.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper()))
+        deviceCallback = cb
+    }
+
+    // ---------- Smart shuffle
+
+    private var shuffledFor = ""
+
+    private fun applySmartShuffle(force: Boolean) {
+        if (!player.shuffleModeEnabled || !Prefs.smartShuffle || player.mediaItemCount < 3) return
+        val kind = player.currentMediaItem?.mediaMetadata?.extras?.getString(Items.KIND)
+        if (kind != "music") return
+        val signature = "${player.mediaItemCount}:${player.getMediaItemAt(0).mediaId}:${player.getMediaItemAt(player.mediaItemCount - 1).mediaId}"
+        if (!force && signature == shuffledFor) return
+        shuffledFor = signature
+        val order = SmartShuffle.order(SmartShuffle.artistsOf(player), player.currentMediaItemIndex)
+        player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
+    }
+
+    // ---------- Tidy up downloads once played
+
+    private fun removeFinishedDownload() {
+        val item = player.currentMediaItem ?: return
+        val ex = item.mediaMetadata.extras ?: return
+        val itemId = ex.getString(Items.ITEM) ?: return
+        val kind = ex.getString(Items.KIND)
+        val ctx = this
+        scope.launch {
+            delay(3_000)
+            if (kind == "podcast" && Prefs.autoDeleteEpisodes) {
+                val path = item.localConfiguration?.uri?.takeIf { it.scheme == "file" }?.path ?: return@launch
+                val f = java.io.File(path)
+                Downloads.deleteFile(ctx, itemId, f.nameWithoutExtension, f.extension)
+            } else if (kind == "book" && Prefs.autoDeleteBooks) {
+                Downloads.deleteItem(ctx, itemId)
+            }
+        }
+    }
+
+    private fun markDisconnected() {
+        pausedByDisconnect = true
+        disconnectedAt = System.currentTimeMillis()
+    }
+
+    /**
+     * Books and podcasts: go back a little after a pause so you don't lose the thread.
+     * Under a minute: nothing. Up to 10 minutes: 5 seconds. Up to an hour: 15 seconds. Longer: 30 seconds.
+     */
+    private fun rewindAfterPause() {
+        if (!Prefs.smartRewind || userPausedAt <= 0) return
+        val kind = player.currentMediaItem?.mediaMetadata?.extras?.getString(Items.KIND)
+        if (kind != "book" && kind != "podcast") return
+        val paused = System.currentTimeMillis() - userPausedAt
+        val back = when {
+            paused < 60_000 -> return
+            paused < 10 * 60_000 -> 5_000L
+            paused < 60 * 60_000 -> 15_000L
+            else -> 30_000L
+        }
+        player.seekTo((player.currentPosition - back).coerceAtLeast(0L))
+    }
+
+    // ---------- Listening log
+
+    /** Seconds into the whole book or episode (or the song) right now. */
+    private fun position(item: MediaItem): Double {
+        val ex = item.mediaMetadata.extras
+        return (ex?.getDouble(Items.OFFSET) ?: 0.0) + player.currentPosition / 1000.0
+    }
+
+    /** Starts (or carries on) a listening record when playback starts. */
+    private fun logResume() {
+        val item = player.currentMediaItem ?: return
+        val now = System.currentTimeMillis()
+        val ex = item.mediaMetadata.extras
+        val kind = ex?.getString(Items.KIND) ?: "music"
+        val itemKey = item.mediaId
+        // Same thing after a short pause: carry on the same record.
+        if (logId != null && logItemId == itemKey && now - logPausedAt < 10 * 60_000) {
+            logTickAt = now
+            return
+        }
+        val md = item.mediaMetadata
+        val itemId = ex?.getString(Items.ITEM)
+        val detail = itemId?.let { Abs.details[it] }
+        logId = when (kind) {
+            "book" -> ListenLog.start(
+                "book", itemId.orEmpty(), "", md.title?.toString().orEmpty(), md.artist?.toString().orEmpty(),
+                detail?.item?.series?.substringBefore(" #").orEmpty(), detail?.genres.orEmpty(), detail?.narrator.orEmpty(),
+                position(item), ex?.getDouble(Items.TOTAL) ?: 0.0,
+            )
+            "podcast" -> ListenLog.start(
+                "podcast", itemId.orEmpty(), ex?.getString(Items.EPISODE).orEmpty(), md.title?.toString().orEmpty(),
+                md.artist?.toString().orEmpty(), md.artist?.toString().orEmpty(), detail?.genres.orEmpty(), "",
+                position(item), ex?.getDouble(Items.TOTAL) ?: 0.0,
+            )
+            "radio" -> ListenLog.start(
+                "radio", item.mediaId.removePrefix("radio:"), "", ex?.getString(Items.STATION).orEmpty(),
+                ex?.getString(Items.STATION).orEmpty(), "", emptyList(), "", 0.0, 0.0,
+            )
+            else -> ListenLog.start(
+                "music", ex?.getString(Items.SONG).orEmpty(), "", md.title?.toString().orEmpty(), md.artist?.toString().orEmpty(),
+                md.albumTitle?.toString().orEmpty(), listOfNotNull(ex?.getString(Items.GENRE)?.takeIf { it.isNotBlank() }), "",
+                0.0, (ex?.getInt(Items.DURATION) ?: 0).toDouble(),
+            )
+        }
+        logItemId = itemKey
+        logTickAt = now
+    }
+
+    /** Adds the time listened since the last check to the current record. */
+    private fun logTick() {
+        val id = logId ?: return
+        val item = player.currentMediaItem ?: return
+        val now = System.currentTimeMillis()
+        val secs = (now - logTickAt) / 1000.0
+        logTickAt = now
+        if (secs <= 0 || secs > 120) return
+        ListenLog.addTime(id, secs, position(item))
+    }
+
+    private var lastSessionSync = 0L
+
+    private fun syncSessionsSoon() {
+        if (!Prefs.absConfigured) return
+        val now = System.currentTimeMillis()
+        if (now - lastSessionSync < 5 * 60_000) return
+        lastSessionSync = now
+        AppScope.launch {
+            delay(65_000) // let the record settle first
+            runCatching { Abs.syncSessions(this@PlaybackService) }
+        }
+    }
+
+    /** Saves the book/podcast position on the phone and sends it to Audiobookshelf. */
+    private fun saveProgress(finished: Boolean) {
+        val item = player.currentMediaItem ?: return
+        val extras = item.mediaMetadata.extras ?: return
+        val kind = extras.getString(Items.KIND) ?: return
+        if (kind != "book" && kind != "podcast") return
+        val itemId = extras.getString(Items.ITEM) ?: return
+        val episodeId = extras.getString(Items.EPISODE)
+        val total = extras.getDouble(Items.TOTAL)
+        val position = if (finished) total else extras.getDouble(Items.OFFSET) + player.currentPosition / 1000.0
+        Prefs.saveLocalPosition(Abs.progressKey(itemId, episodeId), position)
+        AppScope.launch {
+            runCatching { Abs.pushProgressBlocking(itemId, episodeId, position, total, finished) }
+        }
+    }
+
+    // ---------- Play reports to Navidrome (and on to Last.fm or ListenBrainz)
+
+    private fun currentSongId(): String? {
+        val ex = player.currentMediaItem?.mediaMetadata?.extras ?: return null
+        return if (ex.getString(Items.KIND) == "music") ex.getString(Items.SONG) else null
+    }
+
+    private fun reportNowPlaying() {
+        val id = currentSongId() ?: return
+        if (nowPlayingSentFor == id) return
+        nowPlayingSentFor = id
+        AppScope.launch { runCatching { Navidrome.scrobbleBlocking(id, false, System.currentTimeMillis()) } }
+    }
+
+    /** Counts a play once half the song (or 4 minutes) has been heard, as Last.fm does. */
+    private fun checkScrobble() {
+        val id = currentSongId() ?: return
+        if (scrobbledId == id) return
+        val durMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
+        if (durMs < 30_000) return
+        val threshold = minOf(durMs / 2, 240_000L)
+        if (player.currentPosition < threshold) return
+        scrobbledId = id
+        val time = songStartedAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+        AppScope.launch {
+            val pending = Prefs.pendingScrobbles + "$id|$time"
+            val left = pending.filterNot { entry ->
+                val (sid, t) = entry.split("|").let { it[0] to (it.getOrNull(1)?.toLongOrNull() ?: 0L) }
+                runCatching { Navidrome.scrobbleBlocking(sid, true, t) }.isSuccess
+            }
+            Prefs.pendingScrobbles = left
+        }
+    }
+
+    /**
+     * After a pause, check whether this book was listened to somewhere else (another app or
+     * the Audiobookshelf website) since. If so, jump to that newer point.
+     */
+    private fun catchUpWithServer() {
+        val extras = player.currentMediaItem?.mediaMetadata?.extras ?: return
+        val kind = extras.getString(Items.KIND)
+        if (kind != "book" && kind != "podcast") return
+        val itemId = extras.getString(Items.ITEM) ?: return
+        val episodeId = extras.getString(Items.EPISODE)
+        val key = Abs.progressKey(itemId, episodeId)
+        val localSavedAt = Prefs.localPosition(key)?.second ?: 0L
+        scope.launch {
+            val server = runCatching { Abs.progress(itemId, episodeId) }.getOrNull() ?: return@launch
+            if (server.isFinished || server.lastUpdate <= localSavedAt + 5_000) return@launch
+            val current = player.currentMediaItem?.mediaMetadata?.extras ?: return@launch
+            if (current.getString(Items.ITEM) != itemId) return@launch
+            val here = current.getDouble(Items.OFFSET) + player.currentPosition / 1000.0
+            if (kotlin.math.abs(server.currentTime - here) > 5) {
+                Playback.seekBook(player, server.currentTime)
+            }
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val p = session?.player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+    }
+
+    override fun onDestroy() {
+        if (::player.isInitialized) {
+            logTick()
+            saveProgress(finished = false)
+        }
+        deviceCallback?.let { getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(it) }
+        if (::prefetcher.isInitialized) prefetcher.cancel()
+        AudioFx.release()
+        scope.cancel()
+        session?.run {
+            player.release()
+            release()
+        }
+        session = null
+        super.onDestroy()
+    }
+
+    /** Puts back each item's link, which is lost on the way in from the app or the car. */
+    private fun restore(item: MediaItem): MediaItem {
+        val uri = item.requestMetadata.mediaUri ?: return item
+        val b = item.buildUpon().setUri(uri)
+        val ex = item.mediaMetadata.extras
+        if (ex?.getString(Items.KIND) == "radio") {
+            if (ex.getBoolean(Items.HLS) || uri.toString().contains(".m3u8")) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+        } else {
+            b.setCustomCacheKey(item.mediaId)
+        }
+        return b.build()
+    }
+
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            if (mediaItems.all { it.requestMetadata.mediaUri != null }) {
+                return Futures.immediateFuture(mediaItems.map(::restore).toMutableList())
+            }
+            // Picked in Android Auto: work out what to play from the id.
+            return scope.future {
+                mediaItems.flatMap { item ->
+                    item.requestMetadata.mediaUri?.let { listOf(restore(item)) }
+                        ?: runCatching { CarLibrary.plan(this@PlaybackService, item.mediaId)?.items }.getOrNull().orEmpty().map(::restore)
+                }.toMutableList()
+            }
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (mediaItems.all { it.requestMetadata.mediaUri != null }) {
+                return Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition(mediaItems.map(::restore), startIndex, startPositionMs)
+                )
+            }
+            // A single pick from the car: expand it to the whole album, playlist or book.
+            return scope.future {
+                val id = mediaItems.getOrNull(startIndex.coerceAtLeast(0))?.mediaId ?: mediaItems.first().mediaId
+                val plan = CarLibrary.plan(this@PlaybackService, id)
+                    ?: throw IllegalStateException("Nothing to play")
+                MediaSession.MediaItemsWithStartPosition(plan.items.map(::restore), plan.index, plan.positionMs)
+            }
+        }
+
+        /** Something (usually the car) pressed play while Audium was closed: carry on from last time. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val saved = LastQueue.load(this@PlaybackService)
+                ?: return Futures.immediateFailedFuture(IllegalStateException("Nothing played yet"))
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(saved.items.map(::restore), saved.index, saved.positionMs)
+            )
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder(CarLibrary.ROOT, "Audium"), params))
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder(mediaId, mediaId), null))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val all = runCatching { CarLibrary.children(this@PlaybackService, parentId) }.getOrDefault(emptyList())
+            val from = (page * pageSize).coerceAtMost(all.size)
+            val to = (from + pageSize).coerceAtMost(all.size)
+            LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, to)), params)
+        }
+    }
+
+    companion object {
+        private val BLUETOOTH_OUTPUTS = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            26, // TYPE_BLE_HEADSET
+            27, // TYPE_BLE_SPEAKER
+        )
+
+        private val EXTERNAL_OUTPUTS = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            26, // TYPE_BLE_HEADSET
+            27, // TYPE_BLE_SPEAKER
+            30, // TYPE_BLE_BROADCAST
+        )
+    }
+}
+
+/** Sends live radio to a source without the song cache, and everything else through it. */
+private class SplitSourceFactory(
+    private val normal: MediaSource.Factory,
+    private val live: MediaSource.Factory,
+) : MediaSource.Factory {
+    override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider): MediaSource.Factory {
+        normal.setDrmSessionManagerProvider(provider); live.setDrmSessionManagerProvider(provider); return this
+    }
+
+    override fun setLoadErrorHandlingPolicy(policy: LoadErrorHandlingPolicy): MediaSource.Factory {
+        normal.setLoadErrorHandlingPolicy(policy); live.setLoadErrorHandlingPolicy(policy); return this
+    }
+
+    override fun getSupportedTypes(): IntArray = live.supportedTypes
+
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource =
+        if (mediaItem.mediaId.startsWith("radio:")) live.createMediaSource(mediaItem) else normal.createMediaSource(mediaItem)
+}

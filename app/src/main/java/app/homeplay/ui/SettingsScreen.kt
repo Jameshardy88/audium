@@ -1,0 +1,313 @@
+package app.homeplay.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import app.homeplay.playback.AudioFx
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import app.homeplay.data.Abs
+import app.homeplay.data.Navidrome
+import app.homeplay.data.Prefs
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+@Composable
+fun SettingsScreen() {
+    val scope = rememberCoroutineScope()
+    ScreenScaffold(title = "Settings") {
+        item {
+            Text(
+                "Use each server's Tailscale address so they work anywhere, for example http://my-nas:13378",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+        item {
+            var url by remember { mutableStateOf(Prefs.absUrl) }
+            var user by remember { mutableStateOf(Prefs.absUser) }
+            var pass by remember { mutableStateOf(Prefs.absPass) }
+            var status by remember { mutableStateOf("") }
+            ServerGroup(
+                title = "AUDIOBOOKSHELF · BOOKS AND PODCASTS",
+                url = url, onUrl = { url = it }, urlHint = "http://my-nas:13378",
+                user = user, onUser = { user = it },
+                pass = pass, onPass = { pass = it },
+                status = status,
+                onSave = {
+                    Prefs.absUrl = url; Prefs.absUser = user; Prefs.absPass = pass; Prefs.absToken = ""
+                    url = Prefs.absUrl
+                    status = "Checking…"
+                    scope.launch {
+                        status = try { Abs.test(); "Connected ✓" } catch (e: Exception) { "Couldn't connect: ${e.message}" }
+                    }
+                },
+            )
+        }
+        item {
+            var url by remember { mutableStateOf(Prefs.ndUrl) }
+            var user by remember { mutableStateOf(Prefs.ndUser) }
+            var pass by remember { mutableStateOf(Prefs.ndPass) }
+            var status by remember { mutableStateOf("") }
+            ServerGroup(
+                title = "NAVIDROME · MUSIC",
+                url = url, onUrl = { url = it }, urlHint = "http://my-nas:4533",
+                user = user, onUser = { user = it },
+                pass = pass, onPass = { pass = it },
+                status = status,
+                onSave = {
+                    Prefs.ndUrl = url; Prefs.ndUser = user; Prefs.ndPass = pass
+                    url = Prefs.ndUrl
+                    status = "Checking…"
+                    scope.launch {
+                        status = try { Navidrome.test(); "Connected ✓" } catch (e: Exception) { "Couldn't connect: ${e.message}" }
+                    }
+                },
+            )
+        }
+        item {
+            var ahead by remember { mutableIntStateOf(Prefs.prefetchCount) }
+            GroupTitle("DEAD ZONES")
+            Group {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Songs to save ahead: $ahead", style = MaterialTheme.typography.bodyLarge)
+                    Slider(
+                        value = ahead.toFloat(),
+                        onValueChange = { ahead = it.roundToInt(); Prefs.prefetchCount = ahead },
+                        valueRange = 1f..20f,
+                        steps = 18,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            activeTickColor = Color.Transparent,
+                            inactiveTickColor = Color.Transparent,
+                        ),
+                    )
+                }
+            }
+            GroupFooter("While you have signal, the next $ahead songs in your queue are saved to the phone so music keeps playing with no signal. Old ones are cleared out automatically.")
+        }
+        item {
+            val nav = LocalNav.current
+            var lyricsOnline by remember { mutableStateOf(Prefs.onlineLyrics) }
+            var mobile by remember { mutableStateOf(Prefs.pinOnMobile) }
+            GroupTitle("PLAYBACK")
+            Group {
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.push(Screen.Equalizer) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Equaliser", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(if (AudioFx.enabled) "On" else "Off", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow("Find lyrics online", lyricsOnline) { lyricsOnline = it; Prefs.onlineLyrics = it }
+                HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow("Keep music using mobile data", mobile) { mobile = it; Prefs.pinOnMobile = it }
+                HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                var smart by remember { mutableStateOf(Prefs.smartShuffle) }
+                SwitchRow("Smart shuffle", smart) { smart = it; Prefs.smartShuffle = it }
+                HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                var rewind by remember { mutableStateOf(Prefs.smartRewind) }
+                SwitchRow("Rewind a little after a pause", rewind) { rewind = it; Prefs.smartRewind = it }
+            }
+            GroupFooter("Lyrics come from your music files first. If a song has none, Audium looks it up on lrclib.net, a free lyrics library. Playlists and albums you keep on the phone download over Wi-Fi only unless mobile data is switched on. Smart shuffle avoids the same artist twice in a row. After a pause, books and podcasts go back 5 seconds (paused over a minute), 15 seconds (over 10 minutes) or 30 seconds (over an hour). Each book remembers its own speed, and new books by the same narrator start at that speed too.")
+        }
+        item {
+            GroupTitle("PLAY HISTORY")
+            Group {
+                Text(
+                    "Every song you listen to is reported to Navidrome, which keeps your Recently Played and Most Played lists up to date. To also send them to Last.fm or ListenBrainz, link your account once in Navidrome's website, under your profile's Personal settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        item {
+            GroupTitle("ANDROID AUTO")
+            Group {
+                Text(
+                    "Audium shows in Android Auto with Continue Listening, your playlists, new music, loved songs and saved radio stations. Because Audium isn't from the Play Store, Android Auto hides it until you allow it once: open Android Auto's settings, tap Version repeatedly until developer settings unlock, then in the menu at the top choose Developer settings and turn on Unknown sources.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        item {
+            var resume by remember { mutableStateOf(Prefs.autoResume) }
+            GroupTitle("CAR AND HEADPHONES")
+            Group {
+                SwitchRow("Carry on when the car reconnects", resume) { resume = it; Prefs.autoResume = it }
+            }
+            GroupFooter("Playback always pauses the moment Bluetooth, headphones or the car disconnect, and never carries on through the phone speaker. With this on, it picks up again when Bluetooth reconnects (within 12 hours). If Android has closed Audium, pressing play in the car starts your last book, episode or playlist where you left off.")
+        }
+        item {
+            var delEp by remember { mutableStateOf(Prefs.autoDeleteEpisodes) }
+            var delBook by remember { mutableStateOf(Prefs.autoDeleteBooks) }
+            GroupTitle("STORAGE")
+            Group {
+                SwitchRow("Remove played episodes", delEp) { delEp = it; Prefs.autoDeleteEpisodes = it }
+                HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow("Remove finished books", delBook) { delBook = it; Prefs.autoDeleteBooks = it }
+            }
+            GroupFooter("Downloads are removed from the phone once played or finished, including ones you finish in another Audiobookshelf app. They stay on your NAS.")
+        }
+        item {
+            UpdatesGroup()
+        }
+        item {
+            BackupGroup()
+        }
+        item {
+            GroupTitle("SYNC")
+            Group {
+                Text(
+                    "Your place in every book and podcast is saved to Audiobookshelf as you listen, so you can carry on in any other app. If you listened somewhere else since, pressing play here jumps to that newer point.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+            Text(
+                "Audium ${app.homeplay.BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(100.dp))
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+internal fun GroupTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 36.dp, end = 20.dp, top = 28.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+internal fun GroupFooter(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 36.dp, end = 28.dp, top = 6.dp),
+    )
+}
+
+@Composable
+internal fun Group(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+    ) { Column { content() } }
+}
+
+@Composable
+private fun GroupField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String = "",
+    password: Boolean = false,
+    keyboard: KeyboardType = KeyboardType.Text,
+) {
+    var visible by remember { mutableStateOf(false) }
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        singleLine = true,
+        visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboard,
+            autoCorrectEnabled = false,
+            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+        ),
+        trailingIcon = if (password) {
+            {
+                androidx.compose.material3.IconButton(onClick = { visible = !visible }) {
+                    androidx.compose.material3.Icon(
+                        if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = if (visible) "Hide password" else "Show password",
+                    )
+                }
+            }
+        } else null,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ServerGroup(
+    title: String,
+    url: String, onUrl: (String) -> Unit, urlHint: String,
+    user: String, onUser: (String) -> Unit,
+    pass: String, onPass: (String) -> Unit,
+    status: String,
+    onSave: () -> Unit,
+) {
+    GroupTitle(title)
+    Group {
+        GroupField("Server address", url, onUrl, urlHint, keyboard = KeyboardType.Uri)
+        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        GroupField("Username", user, onUser)
+        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        GroupField("Password", pass, onPass, password = true, keyboard = KeyboardType.Password)
+    }
+    Spacer(Modifier.height(10.dp))
+    PillButton("Save and Test", onClick = onSave, primary = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+    if (status.isNotEmpty()) GroupFooter(status)
+}

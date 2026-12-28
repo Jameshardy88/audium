@@ -1,0 +1,235 @@
+package app.homeplay.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.security.SecureRandom
+
+/** Small settings store. Everything lives on the phone only. */
+object Prefs {
+    private lateinit var sp: SharedPreferences
+    lateinit var app: Context
+        private set
+
+    fun init(context: Context) {
+        app = context.applicationContext
+        sp = context.getSharedPreferences("homeplay", Context.MODE_PRIVATE)
+    }
+
+    private fun bool(key: String, default: Boolean) = sp.getBoolean(key, default)
+    private fun putBool(key: String, v: Boolean) = sp.edit().putBoolean(key, v).apply()
+
+    private fun str(key: String): String = sp.getString(key, "") ?: ""
+    private fun put(key: String, value: String) = sp.edit().putString(key, value).apply()
+
+    /** Accepts "nas:13378" or "http://nas:13378/" and stores "http://nas:13378". */
+    fun normalizeUrl(raw: String): String {
+        val t = raw.trim().trimEnd('/')
+        if (t.isEmpty()) return t
+        return if (t.startsWith("http://") || t.startsWith("https://")) t else "http://$t"
+    }
+
+    var absUrl: String
+        get() = str("absUrl")
+        set(v) = put("absUrl", normalizeUrl(v))
+    var absUser: String
+        get() = str("absUser")
+        set(v) = put("absUser", v.trim())
+    var absPass: String
+        get() = str("absPass")
+        set(v) = put("absPass", v.trim()) // phone keyboards often add a stray space
+    var absToken: String
+        get() = str("absToken")
+        set(v) = put("absToken", v)
+
+    var ndUrl: String
+        get() = str("ndUrl")
+        set(v) = put("ndUrl", normalizeUrl(v))
+    var ndUser: String
+        get() = str("ndUser")
+        set(v) = put("ndUser", v.trim())
+    var ndPass: String
+        get() = str("ndPass")
+        set(v) = put("ndPass", v.trim())
+
+    /** Fixed per install so song and cover links stay the same (lets them be cached). */
+    val ndSalt: String
+        get() {
+            val existing = str("ndSalt")
+            if (existing.isNotEmpty()) return existing
+            val bytes = ByteArray(8).also { SecureRandom().nextBytes(it) }
+            val salt = bytes.joinToString("") { "%02x".format(it) }
+            put("ndSalt", salt)
+            return salt
+        }
+
+    val absConfigured get() = absUrl.isNotEmpty() && absUser.isNotEmpty()
+    val ndConfigured get() = ndUrl.isNotEmpty() && ndUser.isNotEmpty()
+
+    /** How many upcoming songs to keep downloaded ahead of time. */
+    var prefetchCount: Int
+        get() = sp.getInt("prefetch", 5)
+        set(v) = sp.edit().putInt("prefetch", v).apply()
+
+    /** Which Audiobookshelf library each tab shows, when there is more than one. */
+    var bookLibraryId: String
+        get() = str("bookLib")
+        set(v) = put("bookLib", v)
+    var podcastLibraryId: String
+        get() = str("podLib")
+        set(v) = put("podLib", v)
+
+    var bookSpeed: Float
+        get() = sp.getFloat("bookSpeed", 1f)
+        set(v) = sp.edit().putFloat("bookSpeed", v).apply()
+
+    /** Last known listening position, kept on the phone in case the server can't be reached. */
+    fun saveLocalPosition(key: String, seconds: Double) =
+        sp.edit().putString("pos:$key", "$seconds|${System.currentTimeMillis()}").apply()
+
+    fun localPosition(key: String): Pair<Double, Long>? {
+        val parts = sp.getString("pos:$key", null)?.split("|") ?: return null
+        val pos = parts[0].toDoubleOrNull() ?: return null
+        return pos to (parts.getOrNull(1)?.toLongOrNull() ?: 0L)
+    }
+
+    fun downloadId(key: String): Long = sp.getLong("dl:$key", -1L)
+    fun setDownloadId(key: String, id: Long) = sp.edit().putLong("dl:$key", id).apply()
+    fun clearDownloadId(key: String) = sp.edit().remove("dl:$key").apply()
+
+    // ---------- Extras
+
+    /** Look up lyrics on lrclib.net when Navidrome has none. */
+    var onlineLyrics: Boolean
+        get() = bool("onlineLyrics", true)
+        set(v) = putBool("onlineLyrics", v)
+
+    /** Let kept-on-phone music download over mobile data, not just Wi-Fi. */
+    var pinOnMobile: Boolean
+        get() = bool("pinOnMobile", false)
+        set(v) = putBool("pinOnMobile", v)
+
+    /** Playlists and albums kept on the phone, as "playlist:ID" or "album:ID". */
+    var pins: Set<String>
+        get() = sp.getStringSet("pins", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("pins", v).apply()
+
+    var eqOn: Boolean
+        get() = bool("eqOn", false)
+        set(v) = putBool("eqOn", v)
+    var eqLevels: List<Int>
+        get() = str("eqLevels").split(",").mapNotNull { it.toIntOrNull() }
+        set(v) = put("eqLevels", v.joinToString(","))
+    var eqPreset: Int
+        get() = sp.getInt("eqPreset", -1)
+        set(v) = sp.edit().putInt("eqPreset", v).apply()
+    var bassBoost: Int
+        get() = sp.getInt("bass", 0)
+        set(v) = sp.edit().putInt("bass", v).apply()
+
+    /** Saved radio stations, as a JSON list. */
+    var radioFavs: String
+        get() = str("radioFavs")
+        set(v) = put("radioFavs", v)
+
+    /** Plays that could not be reported to Navidrome yet (no signal), as "songId|epochMillis". */
+    var pendingScrobbles: List<String>
+        get() = str("scrobbles").split(",").filter { it.isNotBlank() }
+        set(v) = put("scrobbles", v.takeLast(500).joinToString(","))
+
+    /** Carry on playing when car Bluetooth or headphones reconnect after cutting out. */
+    var autoResume: Boolean
+        get() = bool("autoResume", true)
+        set(v) = putBool("autoResume", v)
+
+    /** Go back a few seconds in books and podcasts after a pause, more after a longer one. */
+    var smartRewind: Boolean
+        get() = bool("smartRewind", true)
+        set(v) = putBool("smartRewind", v)
+
+    /** Smart shuffle: avoid the same artist twice in a row. */
+    var smartShuffle: Boolean
+        get() = bool("smartShuffle", true)
+        set(v) = putBool("smartShuffle", v)
+
+    /** Remove played podcast episodes from the phone. */
+    var autoDeleteEpisodes: Boolean
+        get() = bool("autoDelEp", true)
+        set(v) = putBool("autoDelEp", v)
+
+    /** Remove downloaded books from the phone once finished. */
+    var autoDeleteBooks: Boolean
+        get() = bool("autoDelBook", true)
+        set(v) = putBool("autoDelBook", v)
+
+    // ---------- Speed per book (falls back to the narrator's speed, then your usual speed)
+
+    fun speedFor(itemId: String?, narrator: String?): Float {
+        if (!itemId.isNullOrEmpty() && sp.contains("speed:$itemId")) return sp.getFloat("speed:$itemId", bookSpeed)
+        if (!narrator.isNullOrBlank() && sp.contains("nspeed:${narrator.lowercase()}")) return sp.getFloat("nspeed:${narrator.lowercase()}", bookSpeed)
+        return bookSpeed
+    }
+
+    fun setSpeedFor(itemId: String?, narrator: String?, speed: Float) {
+        val e = sp.edit().putFloat("bookSpeed", speed)
+        if (!itemId.isNullOrEmpty()) e.putFloat("speed:$itemId", speed)
+        if (!narrator.isNullOrBlank()) e.putFloat("nspeed:${narrator.lowercase()}", speed)
+        e.apply()
+    }
+
+    // ---------- Want to Read (JSON list of books)
+
+    var wantToRead: String
+        get() = str("wantToRead")
+        set(v) = put("wantToRead", v)
+
+    // ---------- Backup
+
+    /** Every setting, ready to save to a file. Download bookkeeping is left out as it only applies to this phone. */
+    fun exportAll(): org.json.JSONObject {
+        val o = org.json.JSONObject()
+        for ((k, v) in sp.all) {
+            if (k.startsWith("dl:") || k == "absToken") continue
+            val t = org.json.JSONObject()
+            when (v) {
+                is String -> t.put("s", v)
+                is Boolean -> t.put("b", v)
+                is Int -> t.put("i", v)
+                is Long -> t.put("l", v)
+                is Float -> t.put("f", v.toDouble())
+                is Set<*> -> t.put("set", org.json.JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            o.put(k, t)
+        }
+        return o
+    }
+
+    fun importAll(o: org.json.JSONObject) {
+        val e = sp.edit()
+        for (k in o.keys()) {
+            if (k.startsWith("dl:")) continue
+            val t = o.getJSONObject(k)
+            when {
+                t.has("s") -> e.putString(k, t.getString("s"))
+                t.has("b") -> e.putBoolean(k, t.getBoolean("b"))
+                t.has("i") -> e.putInt(k, t.getInt("i"))
+                t.has("l") -> e.putLong(k, t.getLong("l"))
+                t.has("f") -> e.putFloat(k, t.getDouble("f").toFloat())
+                t.has("set") -> { val a = t.getJSONArray("set"); e.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
+            }
+        }
+        e.remove("absToken")
+        e.commit()
+    }
+
+    // ---------- Updates
+
+    var lastUpdateCheck: Long
+        get() = sp.getLong("updChecked", 0L)
+        set(v) = sp.edit().putLong("updChecked", v).apply()
+
+    /** The version you tapped "Later" on, so the bar stays away until the next one. */
+    var skippedUpdate: String
+        get() = str("updSkipped")
+        set(v) = put("updSkipped", v)
+}

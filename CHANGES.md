@@ -1,0 +1,2 @@
+- Audium now updates itself: when a new version is ready, a bar appears above the player. Tap it to install.
+- Settings has a new Updates section showing your version, with a button to check for updates.
