@@ -9,3 +9,4 @@ Homeplay.apk
 keystore.properties
 *.keystore
 *.jks
+github-secrets.txt

@@ -14,3 +14,6 @@ Works over Tailscale: put your Tailscale address (for example `http://my-nas:133
 
 Download `Audium.apk` from the newest release on this repository's **Releases** page and open it on your phone.
 After that, Audium checks for new releases itself and offers to install them (Settings, Updates).
+
+Each change saved to `main` is built by GitHub. Releases are only published once the signing key
+is saved in the repository's Actions secrets as `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`.

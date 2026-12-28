@@ -1,24 +1,50 @@
-name: Check build
+name: Build and publish
 
-# Builds the app on every change to make sure it still compiles.
-# Releases (the files the app updates from) are published separately,
-# signed with the private key, which is never stored in this repository.
+# Every change saved to main builds the app. When the signing key is saved in this
+# repository's secrets (KEYSTORE_BASE64 and KEYSTORE_PASSWORD), the build is signed and
+# published as a release, which Audium on your phone offers to install.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # full history, so the version number counts every change
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Unpack signing key
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > app/homeplay.keystore
       - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
+      - name: Rename
+        if: env.HAS_KEY == 'true'
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Audium.apk
+          echo "VERSION=$(./gradlew -q :app:printVersionName)" >> "$GITHUB_ENV"
+      - name: Publish release
+        if: env.HAS_KEY == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Audium ${{ env.VERSION }}
+          make_latest: true
+          body_path: CHANGES.md
+          files: Audium.apk
