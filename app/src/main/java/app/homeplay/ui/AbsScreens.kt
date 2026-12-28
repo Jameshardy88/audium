@@ -723,6 +723,7 @@ private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
         cacheKey = "pod-home-$libraryId",
         load = {
             coroutineScope {
+                runCatching { Abs.fixMissingPodcastCovers(libraryId) }
                 val shelves = async { runCatching { Abs.personalized(libraryId) }.getOrDefault(emptyList()) }
                 val shows = async { Abs.items(libraryId) }
                 val fresh = async { runCatching { Abs.recentEpisodes(libraryId) }.getOrDefault(emptyList()) }

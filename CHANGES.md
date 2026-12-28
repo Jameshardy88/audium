@@ -1,2 +1,1 @@
-- Podcast charts: Find Podcasts now opens on the UK top 50, with categories (Comedy, History, True Crime and more). Tap Add on any show.
-- Set up podcasts from the app: if Audiobookshelf has no podcast library, the Podcasts tab offers to create it. Pick the podcasts folder and it's done (needs your Audiobookshelf admin login).
+- Fixed: podcasts added from Audium had no artwork. New shows now get their covers, and shows already added get them the next time you open the Podcasts tab.

@@ -366,7 +366,7 @@ private fun PodcastResultRow(p: PodcastResult, rank: Int = 0) {
                             nav.push(Screen.PodcastSetup)
                             return@launch
                         }
-                        Abs.subscribe(lib, p.feedUrl)
+                        Abs.subscribe(lib, p.feedUrl, cover = p.cover)
                         addedFeeds[p.feedUrl] = true
                         LoadCache.clear()
                         Toast.makeText(ctx, "Added ${p.title}. Episodes are downloading to your NAS.", Toast.LENGTH_LONG).show()

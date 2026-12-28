@@ -401,7 +401,39 @@ object Abs {
      * Adds a podcast to the Audiobookshelf library, turns on automatic downloads of new
      * episodes and fetches the latest few now. Returns the new show's id.
      */
-    suspend fun subscribe(libraryId: String, feedUrl: String, downloadLatest: Int = 3): String = withContext(Dispatchers.IO) {
+    private fun setCoverFromUrl(itemId: String, url: String) {
+        send("POST", "/api/items/$itemId/cover", JSONObject().put("url", url))
+    }
+
+    private var coversChecked = mutableSetOf<String>()
+
+    /**
+     * Shows added before this fix have no artwork. Finds them and asks Audiobookshelf to fetch it
+     * (once per library each time the app starts). Returns how many were fixed.
+     */
+    suspend fun fixMissingPodcastCovers(libraryId: String): Int = withContext(Dispatchers.IO) {
+        if (!coversChecked.add(libraryId)) return@withContext 0
+        val list = JSONObject(send("GET", "/api/libraries/$libraryId/items?limit=3000", null)).optJSONArray("results")?.objects().orEmpty()
+        var fixed = 0
+        for (o in list) {
+            val media = o.optJSONObject("media") ?: continue
+            if (media.str("coverPath").isNotEmpty()) continue
+            val md = media.optJSONObject("metadata") ?: continue
+            var image = md.str("imageUrl")
+            if (image.isEmpty() && md.str("feedUrl").isNotEmpty()) {
+                image = runCatching {
+                    val m = JSONObject(send("POST", "/api/podcasts/feed", JSONObject().put("rssFeed", md.str("feedUrl"))))
+                        .getJSONObject("podcast").getJSONObject("metadata")
+                    m.str("imageUrl").ifEmpty { m.str("image") }
+                }.getOrDefault("")
+            }
+            if (image.isEmpty()) continue
+            if (runCatching { setCoverFromUrl(o.str("id"), image) }.isSuccess) fixed++
+        }
+        fixed
+    }
+
+    suspend fun subscribe(libraryId: String, feedUrl: String, downloadLatest: Int = 3, cover: String = ""): String = withContext(Dispatchers.IO) {
         val feed = JSONObject(send("POST", "/api/podcasts/feed", JSONObject().put("rssFeed", feedUrl)))
             .getJSONObject("podcast")
         val meta = feed.getJSONObject("metadata")
@@ -417,6 +449,9 @@ object Abs {
             if (meta.has(key) && !meta.isNull(key)) metadata.put(key, meta.get(key))
         }
         if (!metadata.has("feedUrl")) metadata.put("feedUrl", feedUrl)
+        // The feed calls its artwork "image"; Audiobookshelf downloads the cover from "imageUrl".
+        val image = meta.str("imageUrl").ifEmpty { meta.str("image") }.ifEmpty { cover }
+        if (image.isNotEmpty()) metadata.put("imageUrl", image)
         metadata.put("explicit", meta.optBoolean("explicit", false))
         metadata.put("genres", meta.optJSONArray("genres") ?: JSONArray())
 
@@ -427,6 +462,9 @@ object Abs {
             .put("media", JSONObject().put("metadata", metadata).put("autoDownloadEpisodes", true))
         val created = JSONObject(send("POST", "/api/podcasts", body))
         val id = created.str("id")
+        if (id.isNotEmpty() && image.isNotEmpty() && created.optJSONObject("media")?.str("coverPath").isNullOrEmpty()) {
+            runCatching { setCoverFromUrl(id, image) }
+        }
 
         val episodes = feed.optJSONArray("episodes")?.objects().orEmpty().take(downloadLatest)
         if (id.isNotEmpty() && episodes.isNotEmpty()) {
