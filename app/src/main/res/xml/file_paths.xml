@@ -2,4 +2,6 @@
 <paths>
     <external-files-path name="updates" path="updates/" />
     <files-path name="updates_internal" path="updates/" />
+    <external-files-path name="shared" path="shared/" />
+    <files-path name="shared_internal" path="shared/" />
 </paths>

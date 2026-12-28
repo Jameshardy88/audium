@@ -11,6 +11,7 @@ class HomeplayApp : Application(), ImageLoaderFactory {
         super.onCreate()
         Prefs.init(this)
         app.homeplay.data.PinnedMusic.syncSoon(this)
+        runCatching { app.homeplay.data.OvernightDownloads.schedule(this) }
     }
 
     /** Cover art goes through the same connection (and Audiobookshelf login) as everything else. */

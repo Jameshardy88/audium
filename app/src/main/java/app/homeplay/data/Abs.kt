@@ -268,6 +268,22 @@ object Abs {
         map
     }
 
+    /** Books and podcasts you're part way through, most recent first. */
+    suspend fun itemsInProgress(): List<AbsItem> = withContext(Dispatchers.IO) {
+        getJson("/api/me/items-in-progress?limit=25").optJSONArray("libraryItems")?.objects().orEmpty().map(::parseSummary)
+    }
+
+    /** The next book in the same series, if there is one. */
+    suspend fun nextInSeries(context: Context, itemId: String): AbsItem? = withContext(Dispatchers.IO) {
+        if (rawMeta[itemId] == null) runCatching { detail(context, itemId) }
+        val (libraryId, md) = rawMeta[itemId] ?: return@withContext null
+        val series = md.optJSONArray("series")?.optJSONObject(0) ?: return@withContext null
+        val seriesId = series.str("id").ifEmpty { return@withContext null }
+        val books = seriesBooks(libraryId, seriesId)
+        val i = books.indexOfFirst { it.id == itemId }
+        if (i < 0) null else books.drop(i + 1).firstOrNull { progress[progressKey(it.id, null)]?.isFinished != true }
+    }
+
     /** The newest episodes across every show in a podcast library, newest first. */
     suspend fun recentEpisodes(libraryId: String): List<AbsEpisodeRef> = withContext(Dispatchers.IO) {
         getJson("/api/libraries/$libraryId/recent-episodes?limit=60").optJSONArray("episodes")?.objects().orEmpty().mapNotNull { e ->

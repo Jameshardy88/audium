@@ -85,7 +85,7 @@ import app.homeplay.ui.LovedSongsScreen
 import app.homeplay.ui.EqualizerScreen
 import app.homeplay.ui.RadioHome
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -237,6 +237,8 @@ private fun ScreenContent(screen: Screen) {
         Screen.PodcastSearch -> PodcastSearchScreen()
         is Screen.Stats -> app.homeplay.ui.StatsScreen(screen.section)
         Screen.SearchAll -> app.homeplay.ui.SearchAllScreen()
+        is Screen.MixPage -> app.homeplay.ui.MixScreen(screen.mix)
+        Screen.YearInReview -> app.homeplay.ui.YearInReviewScreen()
         is Screen.NewEpisodes -> app.homeplay.ui.NewEpisodesScreen(screen.libraryId)
         is Screen.AlbumList -> AlbumListScreen(screen.title, screen.type)
         is Screen.GenreAlbums -> GenreAlbumsScreen(screen.genre)

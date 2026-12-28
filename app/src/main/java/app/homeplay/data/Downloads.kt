@@ -80,7 +80,7 @@ object Downloads {
         return Summary(done, files.size, active, if (files.isEmpty()) 0f else fractionSum / files.size)
     }
 
-    suspend fun download(ctx: Context, itemId: String, files: List<DlFile>) = withContext(Dispatchers.IO) {
+    suspend fun download(ctx: Context, itemId: String, files: List<DlFile>, wifiOnly: Boolean = false) = withContext(Dispatchers.IO) {
         Abs.loginBlocking() // fresh login so the download manager has a working token
         val dm = ctx.getSystemService(DownloadManager::class.java)
         for (f in files) {
@@ -94,6 +94,7 @@ object Downloads {
                 .setTitle(f.title)
                 .setDescription("Audium")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .apply { if (wifiOnly) setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI) }
             Prefs.setDownloadId(key(itemId, f.ino), dm.enqueue(req))
         }
     }

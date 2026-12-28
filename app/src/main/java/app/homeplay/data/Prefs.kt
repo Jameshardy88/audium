@@ -222,6 +222,20 @@ object Prefs {
         e.commit()
     }
 
+    /** Download books and new episodes overnight, on Wi-Fi while charging. */
+    var overnightDownloads: Boolean
+        get() = bool("overnightDl", true)
+        set(v) = putBool("overnightDl", v)
+
+    // ---------- Casting: the speaker isn't on Tailscale, so it uses the servers' home addresses
+
+    var castAbsUrl: String
+        get() = str("castAbsUrl")
+        set(v) = put("castAbsUrl", normalizeUrl(v))
+    var castNdUrl: String
+        get() = str("castNdUrl")
+        set(v) = put("castNdUrl", normalizeUrl(v))
+
     // ---------- Updates
 
     var lastUpdateCheck: Long

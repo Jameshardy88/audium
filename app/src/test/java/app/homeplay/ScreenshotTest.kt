@@ -342,4 +342,21 @@ class ScreenshotTest {
 
     @Config(qualifiers = "h1600dp")
     @Test fun booksTall() = shot("books_tall") { BooksHome() }
+
+    @Test fun dailyMixes() {
+        LoadCache.put("daily-mixes", listOf(
+            app.homeplay.data.Mixes.Mix("mix1", "Daily Mix 1", "Daft Punk, Justice and more", "c1", songs),
+            app.homeplay.data.Mixes.Mix("mix2", "Daily Mix 2", "Radiohead, Portishead and more", "c2", songs),
+            app.homeplay.data.Mixes.Mix("mix3", "Daily Mix 3", "Fleetwood Mac, Eagles and more", "c5", songs),
+        ))
+        shot("daily_mixes") { app.homeplay.ui.DailyMixShelf(LoadCache.get("daily-mixes") as List<app.homeplay.data.Mixes.Mix>) }
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h860dp-night-xxhdpi")
+    fun yearInReview() {
+        val year = app.homeplay.data.YearReview.defaultYear()
+        val data = fakeStats()
+        LoadCache.put("year-review-$year", app.homeplay.data.YearReview.build(data, year))
+        shot("year_review") { app.homeplay.ui.YearInReviewScreen(data, year, shareable = false) }
+    }
 }

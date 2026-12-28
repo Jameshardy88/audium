@@ -181,8 +181,18 @@ fun SettingsScreen() {
                 SwitchRow("Remove played episodes", delEp) { delEp = it; Prefs.autoDeleteEpisodes = it }
                 HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SwitchRow("Remove finished books", delBook) { delBook = it; Prefs.autoDeleteBooks = it }
+                HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                var overnight by remember { mutableStateOf(Prefs.overnightDownloads) }
+                SwitchRow("Download overnight", overnight) {
+                    overnight = it; Prefs.overnightDownloads = it
+                    app.homeplay.data.OvernightDownloads.schedule(ctx)
+                }
             }
-            GroupFooter("Downloads are removed from the phone once played or finished, including ones you finish in another Audiobookshelf app. They stay on your NAS.")
+            GroupFooter("When the phone is charging on Wi-Fi (usually overnight), Audium saves the books you're listening to, the next book in a series once you're three-quarters through, and your 5 newest unplayed episodes. Downloads are removed from the phone once played or finished, including ones you finish in another Audiobookshelf app. They stay on your NAS.")
+        }
+        item {
+            CastingGroup()
         }
         item {
             UpdatesGroup()
@@ -310,4 +320,17 @@ private fun ServerGroup(
     Spacer(Modifier.height(10.dp))
     PillButton("Save and Test", onClick = onSave, primary = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
     if (status.isNotEmpty()) GroupFooter(status)
+}
+
+@Composable
+internal fun CastingGroup() {
+    var abs by remember { mutableStateOf(Prefs.castAbsUrl) }
+    var nd by remember { mutableStateOf(Prefs.castNdUrl) }
+    GroupTitle("CASTING")
+    Group {
+        GroupField("Audiobookshelf home address", abs, { abs = it; Prefs.castAbsUrl = it }, placeholder = "http://192.168.1.20:13378", keyboard = KeyboardType.Uri)
+        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        GroupField("Navidrome home address", nd, { nd = it; Prefs.castNdUrl = it }, placeholder = "http://192.168.1.20:4533", keyboard = KeyboardType.Uri)
+    }
+    GroupFooter("To cast, tap the Cast button at the top of the player and pick a speaker or TV. Chromecasts and Google speakers aren't on Tailscale, so they reach your NAS by its address on your home Wi-Fi: the same as the Tailscale addresses above, but with the NAS's home IP (find it in your router or the NAS's network settings). Casting works at home only.")
 }

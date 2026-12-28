@@ -96,6 +96,36 @@ object Navidrome {
             ?.optJSONArray("song")?.objects()?.map(::parseSong) ?: emptyList()
     }
 
+    /** Songs from your library that sound like this song, artist or album (Navidrome asks Last.fm). */
+    suspend fun similarSongs(id: String, count: Int = 50): List<Song> = withContext(Dispatchers.IO) {
+        runCatching {
+            call("getSimilarSongs2", "id=${enc(id)}&count=$count").optJSONObject("similarSongs2")
+                ?.optJSONArray("song")?.objects()?.map(::parseSong)
+        }.getOrNull() ?: emptyList()
+    }
+
+    /** An artist's most popular songs that you have. */
+    suspend fun topSongs(artist: String, count: Int = 20): List<Song> = withContext(Dispatchers.IO) {
+        runCatching {
+            call("getTopSongs", "artist=${enc(artist)}&count=$count").optJSONObject("topSongs")
+                ?.optJSONArray("song")?.objects()?.map(::parseSong)
+        }.getOrNull() ?: emptyList()
+    }
+
+    suspend fun randomSongs(size: Int, genre: String?, fromYear: Int? = null, toYear: Int? = null): List<Song> = withContext(Dispatchers.IO) {
+        val params = buildString {
+            append("size=$size")
+            if (!genre.isNullOrBlank()) append("&genre=${enc(genre)}")
+            if (fromYear != null) append("&fromYear=$fromYear")
+            if (toYear != null) append("&toYear=$toYear")
+        }
+        call("getRandomSongs", params).optJSONObject("randomSongs")?.optJSONArray("song")?.objects()?.map(::parseSong) ?: emptyList()
+    }
+
+    suspend fun song(id: String): Song? = withContext(Dispatchers.IO) {
+        runCatching { call("getSong", "id=${enc(id)}").optJSONObject("song")?.let(::parseSong) }.getOrNull()
+    }
+
     data class SearchResult(val artists: List<Artist>, val albums: List<Album>, val songs: List<Song>)
 
     suspend fun search(query: String): SearchResult = withContext(Dispatchers.IO) {
@@ -196,6 +226,7 @@ object Navidrome {
         starred = o.has("starred") && !o.isNull("starred"),
         rating = o.optInt("userRating", 0),
         genre = o.str("genre"),
+        artistId = o.str("artistId"),
     )
 
     private fun parsePlaylist(o: JSONObject) = Playlist(

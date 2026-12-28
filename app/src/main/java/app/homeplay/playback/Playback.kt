@@ -67,7 +67,7 @@ object Playback {
 
     // ---------- Music
 
-    fun songItem(s: Song): MediaItem {
+    fun songItem(s: Song, radio: Boolean = false): MediaItem {
         val local = PinnedMusic.isOnPhone(Prefs.app, s.id)
         return Items.build(
             mediaId = "nd:${s.id}",
@@ -82,6 +82,7 @@ object Playback {
                 Items.STARRED to s.starred,
                 Items.DURATION to s.duration,
                 Items.GENRE to s.genre,
+                Items.SONG_RADIO to radio,
             ),
         )
     }
@@ -100,6 +101,15 @@ object Playback {
         val c = controller ?: return
         if (c.mediaItemCount == 0) return playSongs(listOf(song), 0)
         c.addMediaItem(songItem(song))
+    }
+
+    /** Plays [seed] and then a long, self-refilling queue of similar songs from your library. */
+    fun startSongRadio(seed: Song) {
+        mainScope.launch {
+            val more = runCatching { app.homeplay.data.Mixes.songRadio(seed) }.getOrDefault(emptyList())
+            val items = (listOf(seed) + more).map { songItem(it, radio = true) }
+            queue(Plan(items, 0, 0L, 1f))
+        }
     }
 
     // ---------- Radio

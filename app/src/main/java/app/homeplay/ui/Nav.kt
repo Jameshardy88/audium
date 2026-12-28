@@ -21,6 +21,8 @@ sealed interface Screen {
     data object PodcastSearch : Screen
     data class Stats(val section: String) : Screen
     data object SearchAll : Screen
+    data class MixPage(val mix: app.homeplay.data.Mixes.Mix) : Screen
+    data object YearInReview : Screen
     data class NewEpisodes(val libraryId: String) : Screen
 
     // Music

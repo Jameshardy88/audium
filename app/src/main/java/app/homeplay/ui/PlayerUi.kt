@@ -323,7 +323,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(48.dp))
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CastButton() }
             }
 
             if (showLyrics && s.isMusic) {

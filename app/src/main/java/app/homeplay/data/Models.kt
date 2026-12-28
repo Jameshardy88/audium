@@ -25,6 +25,7 @@ data class Song(
     val starred: Boolean = false,
     val rating: Int = 0,
     val genre: String = "",
+    val artistId: String = "",
 )
 
 data class Playlist(val id: String, val name: String, val songCount: Int, val coverArt: String, val duration: Int)

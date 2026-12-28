@@ -53,6 +53,10 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="app.homeplay.playback.CastOptionsProvider" />
+
         <!-- Hands downloaded updates to Android's installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"

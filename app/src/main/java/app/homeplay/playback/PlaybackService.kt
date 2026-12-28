@@ -58,7 +58,11 @@ import java.util.concurrent.Executors
 class PlaybackService : MediaLibraryService() {
 
     private var session: MediaLibrarySession? = null
-    private lateinit var player: ExoPlayer
+    private lateinit var exo: ExoPlayer
+    /** Whatever is playing right now: the phone's own player, or a Chromecast. */
+    private lateinit var player: Player
+    private var castPlayer: androidx.media3.cast.CastPlayer? = null
+    private lateinit var listener: Player.Listener
     private lateinit var prefetcher: Prefetcher
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var deviceCallback: AudioDeviceCallback? = null
@@ -90,7 +94,7 @@ class PlaybackService : MediaLibraryService() {
         // Live radio streams never end, so they skip the song cache.
         val live = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Net.client)))
 
-        player = ExoPlayer.Builder(this)
+        exo = ExoPlayer.Builder(this)
             .setMediaSourceFactory(SplitSourceFactory(normal, live))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -105,15 +109,16 @@ class PlaybackService : MediaLibraryService() {
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
+        player = exo
 
         // A fixed audio session so the equaliser can attach before anything plays.
         val sessionId = Util.generateAudioSessionIdV21(this)
-        player.setAudioSessionId(sessionId)
+        exo.setAudioSessionId(sessionId)
         AudioFx.attach(sessionId)
 
-        prefetcher = Prefetcher(player, cacheFactory, scope)
-        player.addListener(prefetcher)
-        player.addListener(object : Player.Listener {
+        prefetcher = Prefetcher(exo, cacheFactory, scope)
+        exo.addListener(prefetcher)
+        listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady) {
                     userPausedAt = System.currentTimeMillis()
@@ -165,6 +170,7 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 LastQueue.save(this@PlaybackService, player)
+                topUpSongRadio()
                 logTick()
                 logId = null
                 if (player.isPlaying) logResume()
@@ -193,15 +199,17 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
             }
-        })
+        }
+        exo.addListener(listener)
 
         val bitmapLoader = DataSourceBitmapLoader(
             MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()),
             OkHttpDataSource.Factory(Net.client),
         )
-        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+        session = MediaLibrarySession.Builder(this, exo, LibraryCallback())
             .setBitmapLoader(bitmapLoader)
             .build()
+        setUpCasting()
 
         watchAudioDevices()
 
@@ -228,7 +236,8 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
                 val lostExternal = removedDevices.orEmpty().any { it.isSink && it.type in EXTERNAL_OUTPUTS }
-                if (lostExternal && player.playWhenReady) {
+                // While casting, the phone's own headphones coming and going doesn't matter.
+                if (lostExternal && player === exo && player.playWhenReady) {
                     player.pause()
                     markDisconnected()
                 }
@@ -238,7 +247,7 @@ class PlaybackService : MediaLibraryService() {
                 // The first call just lists what's already connected; ignore it.
                 if (!initialListSeen) { initialListSeen = true; return }
                 val bluetooth = addedDevices.orEmpty().any { it.isSink && it.type in BLUETOOTH_OUTPUTS }
-                if (!bluetooth || !pausedByDisconnect || !Prefs.autoResume) return
+                if (!bluetooth || !pausedByDisconnect || !Prefs.autoResume || player !== exo) return
                 if (player.playWhenReady || player.mediaItemCount == 0) return
                 // Only carry on within 12 hours of the connection dropping.
                 if (System.currentTimeMillis() - disconnectedAt > 12 * 3_600_000L) return
@@ -255,6 +264,70 @@ class PlaybackService : MediaLibraryService() {
         deviceCallback = cb
     }
 
+    // ---------- Radio from a song: keep adding similar songs as the queue runs low
+
+    private var toppingUp = false
+
+    private fun topUpSongRadio() {
+        val ex = player.currentMediaItem?.mediaMetadata?.extras ?: return
+        if (!ex.getBoolean(Items.SONG_RADIO) || toppingUp) return
+        if (player.mediaItemCount - player.currentMediaItemIndex > 5) return
+        val songId = ex.getString(Items.SONG) ?: return
+        val queued = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaMetadata.extras?.getString(Items.SONG) }.toSet()
+        toppingUp = true
+        scope.launch {
+            try {
+                val seed = app.homeplay.data.Navidrome.song(songId) ?: return@launch
+                val more = app.homeplay.data.Mixes.songRadio(seed, queued, 30)
+                if (more.isNotEmpty()) player.addMediaItems(more.map { Playback.songItem(it, radio = true) })
+            } catch (e: Exception) {
+                // No signal: try again at the next song.
+            } finally {
+                toppingUp = false
+            }
+        }
+    }
+
+    // ---------- Casting to a Chromecast, Google speaker or TV
+
+    private fun setUpCasting() {
+        runCatching {
+            com.google.android.gms.cast.framework.CastContext.getSharedInstance(this, java.util.concurrent.Executors.newSingleThreadExecutor())
+                .addOnSuccessListener(androidx.core.content.ContextCompat.getMainExecutor(this)) { cast ->
+                    val cp = androidx.media3.cast.CastPlayer(cast, CastConverter())
+                    cp.addListener(listener)
+                    cp.setSessionAvailabilityListener(object : androidx.media3.cast.SessionAvailabilityListener {
+                        override fun onCastSessionAvailable() = switchTo(cp)
+                        override fun onCastSessionUnavailable() = switchTo(exo)
+                    })
+                    castPlayer = cp
+                    if (cp.isCastSessionAvailable) switchTo(cp)
+                }
+        }
+    }
+
+    /** Moves the queue, position and play state from one player to the other. */
+    private fun switchTo(target: Player) {
+        val from = player
+        if (from === target) return
+        logTick()
+        saveProgress(finished = false)
+        val items = (0 until from.mediaItemCount).map { from.getMediaItemAt(it) }
+        val index = from.currentMediaItemIndex
+        val position = from.currentPosition.coerceAtLeast(0L)
+        val playing = from.playWhenReady
+        val speed = from.playbackParameters.speed
+        from.stop()
+        player = target
+        session?.player = target
+        if (items.isNotEmpty()) {
+            target.setMediaItems(items, index.coerceIn(0, items.lastIndex), position)
+            target.setPlaybackSpeed(speed)
+            target.prepare()
+            target.playWhenReady = playing
+        }
+    }
+
     // ---------- Smart shuffle
 
     private var shuffledFor = ""
@@ -267,7 +340,7 @@ class PlaybackService : MediaLibraryService() {
         if (!force && signature == shuffledFor) return
         shuffledFor = signature
         val order = SmartShuffle.order(SmartShuffle.artistsOf(player), player.currentMediaItemIndex)
-        player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
+        (player as? ExoPlayer)?.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
     }
 
     // ---------- Tidy up downloads once played
@@ -467,7 +540,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        if (::player.isInitialized) {
+        if (::exo.isInitialized) {
             logTick()
             saveProgress(finished = false)
         }
@@ -476,7 +549,9 @@ class PlaybackService : MediaLibraryService() {
         AudioFx.release()
         scope.cancel()
         session?.run {
-            player.release()
+            castPlayer?.setSessionAvailabilityListener(null)
+            castPlayer?.release()
+            exo.release()
             release()
         }
         session = null

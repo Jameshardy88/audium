@@ -1,2 +1,5 @@
-- Audium now updates itself: when a new version is ready, a bar appears above the player. Tap it to install.
-- Settings has a new Updates section showing your version, with a button to check for updates.
+- Daily Mixes: up to 4 fresh playlists every morning on the Music tab, built from what you play.
+- Start radio: tap ⋯ on any song for an endless queue of similar songs from your library.
+- Year in Review: your year of listening as swipeable cards, from the top of Stats. Share any card as a picture.
+- Cast to a Chromecast, Google speaker or TV with the new button at the top of the player. Add your NAS's home addresses in Settings, Casting first.
+- Overnight downloads: while charging on Wi-Fi, Audium saves your current books, the next in a series and new episodes.

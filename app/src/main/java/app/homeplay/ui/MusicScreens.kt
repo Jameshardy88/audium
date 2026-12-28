@@ -125,6 +125,12 @@ IconButton(onClick = { nav.push(Screen.Stats("music")) }) { Icon(Icons.Filled.Ba
             }
         }
         item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Loader(cacheKey = "daily-mixes", load = { app.homeplay.data.Mixes.daily(ctx) }, error = { _, _ -> }, loading = {}) { mixes ->
+                DailyMixShelf(mixes)
+            }
+        }
+        item {
             Loader(
                 cacheKey = "music-home",
                 load = {
@@ -392,6 +398,27 @@ fun PlaylistScreen(playlist: app.homeplay.data.Playlist) {
 }
 
 @Composable
+internal fun DailyMixShelf(mixes: List<app.homeplay.data.Mixes.Mix>) {
+    if (mixes.isEmpty()) return
+    val nav = LocalNav.current
+    Column {
+        ShelfHeader("Your Daily Mixes")
+        HorizontalTiles(mixes) { m ->
+            CoverTile(Navidrome.coverUrl(m.coverArt, 400), m.title, m.subtitle, onPlay = { Playback.playSongs(m.songs, 0) }) { nav.push(Screen.MixPage(m)) }
+        }
+    }
+}
+
+@Composable
+fun MixScreen(mix: app.homeplay.data.Mixes.Mix) {
+    val cover = Navidrome.coverUrl(mix.coverArt, 800)
+    ScreenScaffold(title = mix.title, largeTitle = false) {
+        item { CollectionHeader(cover = cover, title = mix.title, subtitle = mix.subtitle, meta = "${mix.songs.size} songs · new mix every day", onSubtitle = null) }
+        item { SongListBody(mix.songs, numbered = false) }
+    }
+}
+
+@Composable
 private fun CollectionHeader(cover: String?, title: String, subtitle: String, meta: String, onSubtitle: (() -> Unit)?) {
     Box {
         ArtBackdrop(cover)
@@ -477,6 +504,7 @@ fun SongRow(s: Song, index: Int?, playing: Boolean, onClick: () -> Unit) {
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Start radio") }, onClick = { Playback.startSongRadio(s); menu = false })
                 DropdownMenuItem(text = { Text("Play next") }, onClick = { Playback.playNext(s); menu = false })
                 DropdownMenuItem(text = { Text("Add to queue") }, onClick = { Playback.addToQueue(s); menu = false })
                 val loved = Navidrome.isLoved(s)

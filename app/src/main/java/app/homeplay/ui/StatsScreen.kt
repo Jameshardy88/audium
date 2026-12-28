@@ -86,6 +86,21 @@ fun StatsScreen(start: String, preview: Stats.Data? = null) {
     var range by rememberSaveable { mutableStateOf(Range.MONTH) }
     ScreenScaffold(title = "Stats") {
         item {
+            val year = app.homeplay.data.YearReview.defaultYear()
+            val nav = LocalNav.current
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFF2D55), Color(0xFF5E17EB))))
+                    .clickable { nav.push(Screen.YearInReview) }
+                    .padding(18.dp),
+            ) {
+                Column {
+                    Text("Your $year in Review", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Your year of listening, in a few swipes", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        item {
             ChipRow { SECTIONS.forEach { (k, label) -> item { Chip(label, section == k) { section = k } } } }
             ChipRow { Range.entries.forEach { r -> item { Chip(r.label, range == r) { range = r } } } }
         }
