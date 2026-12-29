@@ -1,0 +1,190 @@
+package app.homeplay.ui
+
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import androidx.palette.graphics.Palette
+import coil.imageLoader
+import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Four colours pulled from the artwork: deep, vivid, soft and bright. */
+@Composable
+fun rememberArtPalette(url: String?): List<Color>? {
+    val ctx = LocalContext.current
+    val colors by produceState<List<Color>?>(null, url) {
+        if (url == null) return@produceState
+        val req = ImageRequest.Builder(ctx).data(url).allowHardware(false).size(128).build()
+        val bmp = (ctx.imageLoader.execute(req).drawable as? BitmapDrawable)?.bitmap ?: return@produceState
+        val p = withContext(Dispatchers.Default) { Palette.from(bmp).maximumColorCount(16).generate() }
+        val dom = p.dominantSwatch?.rgb
+        fun c(vararg s: Int?) = s.firstOrNull { it != null }?.let { Color(it) }
+        val deep = c(p.darkVibrantSwatch?.rgb, p.darkMutedSwatch?.rgb, dom) ?: return@produceState
+        value = listOf(
+            deep,
+            c(p.vibrantSwatch?.rgb, dom) ?: deep,
+            c(p.mutedSwatch?.rgb, p.darkMutedSwatch?.rgb, dom) ?: deep,
+            c(p.lightVibrantSwatch?.rgb, p.lightMutedSwatch?.rgb, p.vibrantSwatch?.rgb) ?: deep,
+        )
+    }
+    return colors
+}
+
+private fun Color.darken(f: Float) = Color(red * f, green * f, blue * f, alpha)
+
+/**
+ * The living background: soft pools of the artwork's colours drifting slowly behind everything,
+ * like light through stained glass. Drifts while playing, settles when paused.
+ */
+@Composable
+fun AuroraBackground(colors: List<Color>, playing: Boolean, modifier: Modifier = Modifier.fillMaxSize()) {
+    val t = rememberInfiniteTransition(label = "aurora")
+    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "phase")
+    val breathe by t.animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(7_000), RepeatMode.Reverse), label = "breathe")
+    val energy by animateFloatAsState(if (playing) 1f else 0.35f, tween(1200), label = "energy")
+    val base = colors[0].darken(0.35f)
+    Canvas(modifier) {
+        drawRect(base)
+        val w = size.width
+        val h = size.height
+        val r = maxOf(w, h)
+        val spots = listOf(
+            Triple(colors[1], Offset(0.25f, 0.18f), 0.75f),
+            Triple(colors[2], Offset(0.85f, 0.42f), 0.7f),
+            Triple(colors[3], Offset(0.15f, 0.72f), 0.55f),
+            Triple(colors[0], Offset(0.75f, 0.95f), 0.8f),
+        )
+        spots.forEachIndexed { i, (col, at, rad) ->
+            val a = phase * (if (i % 2 == 0) 1f else -1f) + i * 1.7f
+            val drift = 0.09f * energy
+            val c = Offset(w * (at.x + drift * cos(a)), h * (at.y + drift * sin(a * 0.8f)))
+            val radius = r * rad * (if (i == 0) breathe else 2f - breathe)
+            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.55f), col.copy(alpha = 0f)), c, radius), radius, c)
+        }
+        // Darken towards the bottom so controls stay readable.
+        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.6f))))
+    }
+}
+
+/** A soft coloured halo behind the artwork that breathes with the music. */
+@Composable
+fun ArtGlow(color: Color, playing: Boolean, modifier: Modifier) {
+    val t = rememberInfiniteTransition(label = "glow")
+    val pulse by t.animateFloat(0.85f, 1f, infiniteRepeatable(tween(2_400), RepeatMode.Reverse), label = "pulse")
+    val strength by animateFloatAsState(if (playing) 1f else 0.4f, tween(800), label = "strength")
+    Canvas(modifier) {
+        val c = Offset(size.width / 2, size.height * 0.55f)
+        val radius = size.minDimension * 0.62f * (if (playing) pulse else 0.9f)
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.75f * strength), color.copy(alpha = 0f)), c, radius), radius, c)
+    }
+}
+
+/**
+ * Progress drawn as a waveform-style row of bars. The shape is a pattern made from the song
+ * (every song gets its own), not the actual sound. Bars swell while you drag.
+ */
+@Composable
+fun WaveScrubber(value: Float, seed: String, active: Boolean, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    var width by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val haptic = LocalHapticFeedback.current
+    val swell by animateFloatAsState(if (active) 1.35f else 1f, spring(dampingRatio = 0.5f), label = "swell")
+    val bars = remember(seed) {
+        val rnd = java.util.Random(seed.hashCode().toLong())
+        var level = 0.5f
+        List(48) { i ->
+            // Sections of louder and quieter passages, like verses and choruses.
+            if (i % 6 == 0) level = 0.35f + rnd.nextFloat() * 0.65f
+            val shape = 0.55f + 0.45f * sin(Math.PI * (i / 47.0)).toFloat()
+            (level * shape * (0.55f + rnd.nextFloat() * 0.45f)).coerceIn(0.1f, 1f)
+        }
+    }
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(Unit) {
+                detectTapGestures { change((it.x / width).coerceIn(0f, 1f)); done() }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); change((it.x / width).coerceIn(0f, 1f)) },
+                    onDragEnd = { done() },
+                    onDragCancel = { done() },
+                ) { ch, _ -> change((ch.position.x / width).coerceIn(0f, 1f)) }
+            },
+    ) {
+        val n = bars.size
+        val gap = size.width / n
+        val bw = gap * 0.56f
+        val mid = size.height / 2
+        bars.forEachIndexed { i, b ->
+            val x = i * gap + (gap - bw) / 2
+            val f = (i + 0.5f) / n
+            val played = f <= value
+            val near = 1f - (abs(f - value) * 10f).coerceIn(0f, 1f) // bars near the playhead lift a little
+            val hgt = size.height * 0.82f * b * (if (active) swell else 1f) * (1f + 0.15f * near)
+            val col = if (played) Color.White else Color.White.copy(alpha = 0.28f)
+            drawRoundRect(col, Offset(x, mid - hgt / 2), Size(bw, hgt.coerceAtMost(size.height)), CornerRadius(bw / 2))
+        }
+    }
+}
+
+/** Squashes slightly while pressed and springs back. Pass the same source to the clickable. */
+fun Modifier.pressScale(source: MutableInteractionSource, amount: Float = 0.9f): Modifier = composed {
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) amount else 1f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "press")
+    graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+/** Mix two colours. */
+fun blend(a: Color, b: Color, f: Float) = lerp(a, b, f)
+
+/** "Good morning / afternoon / evening". */
+fun greeting(): String = when (java.time.LocalTime.now().hour) {
+    in 5..11 -> "Good morning"
+    in 12..17 -> "Good afternoon"
+    else -> "Good evening"
+}

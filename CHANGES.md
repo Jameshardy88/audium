@@ -1,1 +1,3 @@
-- Settings reorganised into categories (Servers, Playback, Sound, Sleep timer, Car and headphones, Downloads and offline, Casting, Backup and updates, About). Explanations are hidden behind an ⓘ button on each option.
+- New look, part 1: the player and Music home.
+- Player: a living background made from the artwork's colours that drifts while playing, a glow behind the cover, a waveform-style progress bar for music, swipe the cover left or right to skip songs, bouncier buttons with a light buzz, and long titles that scroll.
+- Music home: a greeting, quick links as pills, a big "Jump back in" card, Made for You mix cards and larger Recently Added covers.

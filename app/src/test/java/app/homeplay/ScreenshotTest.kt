@@ -349,7 +349,7 @@ class ScreenshotTest {
             app.homeplay.data.Mixes.Mix("mix2", "Daily Mix 2", "Radiohead, Portishead and more", "c2", songs),
             app.homeplay.data.Mixes.Mix("mix3", "Daily Mix 3", "Fleetwood Mac, Eagles and more", "c5", songs),
         ))
-        shot("daily_mixes") { app.homeplay.ui.DailyMixShelf(LoadCache.get("daily-mixes") as List<app.homeplay.data.Mixes.Mix>) }
+        shot("daily_mixes") { app.homeplay.ui.MixCards(LoadCache.get("daily-mixes") as List<app.homeplay.data.Mixes.Mix>) }
     }
 
     @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h860dp-night-xxhdpi")
@@ -397,4 +397,14 @@ class ScreenshotTest {
 
     @Test fun settingsOffline() = shot("settings_offline") { app.homeplay.ui.SettingsPageScreen("offline") }
     @Test fun settingsSound() = shot("settings_sound") { app.homeplay.ui.SettingsPageScreen("sound") }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h1500dp-night-xxhdpi")
+    fun musicHomeTall() {
+        LoadCache.put("daily-mixes", listOf(
+            app.homeplay.data.Mixes.Mix("mix1", "Daily Mix 1", "Daft Punk, Justice and more", "c1", songs),
+            app.homeplay.data.Mixes.Mix("mix2", "Daily Mix 2", "Radiohead, Portishead and more", "c2", songs),
+            app.homeplay.data.Mixes.Mix("mix3", "Daily Mix 3", "Fleetwood Mac and more", "c5", songs),
+        ))
+        shot("music_home_tall") { MusicHome() }
+    }
 }

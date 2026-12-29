@@ -104,30 +104,16 @@ IconButton(onClick = { nav.push(Screen.Stats("music")) }) { Icon(Icons.Filled.Ba
             return@ScreenScaffold
         }
         item {
-            Column(Modifier.padding(top = 4.dp)) {
-                BrowseRow(Icons.Filled.Person, "Artists") { nav.push(Screen.Artists) }
-                BrowseRow(Icons.Filled.Album, "Albums") { nav.push(Screen.AlbumList("Albums", "alphabeticalByName")) }
-                BrowseRow(Icons.Filled.Category, "Genres") { nav.push(Screen.Genres) }
-                BrowseRow(Icons.AutoMirrored.Filled.QueueMusic, "Playlists") { nav.push(Screen.Playlists) }
-                BrowseRow(Icons.Filled.Favorite, "Loved Songs") { nav.push(Screen.LovedSongs) }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                var busy by remember { mutableStateOf(false) }
-                LaunchedEffect(busy) {
-                    if (busy) {
-                        runCatching { Playback.playSongs(Navidrome.randomSongs(150), 0) }
-                        busy = false
-                    }
+            var busy by remember { mutableStateOf(false) }
+            LaunchedEffect(busy) {
+                if (busy) {
+                    runCatching { Playback.playSongs(Navidrome.randomSongs(150), 0) }
+                    busy = false
                 }
-                PillButton("Shuffle all", onClick = { busy = true }, icon = Icons.Filled.Shuffle, primary = true, modifier = Modifier.weight(1f))
             }
-        }
-        item {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            Loader(cacheKey = "daily-mixes", load = { app.homeplay.data.Mixes.daily(ctx) }, error = { _, _ -> }, loading = {}) { mixes ->
-                DailyMixShelf(mixes)
+            Column {
+                HomeGreeting()
+                MusicHomeTop { busy = true }
             }
         }
         item {
@@ -143,21 +129,39 @@ IconButton(onClick = { nav.push(Screen.Stats("music")) }) { Icon(Icons.Filled.Ba
                         MusicHomeData(newest.await(), recent.await(), frequent.await(), random.await(), playlists.await())
                     }
                 },
-            ) { d ->
-                Column {
-                    AlbumShelf("Recently Added", d.newest) { nav.push(Screen.AlbumList("Recently Added", "newest")) }
-                    AlbumShelf("Recently Played", d.recent) { nav.push(Screen.AlbumList("Recently Played", "recent")) }
-                    if (d.playlists.isNotEmpty()) {
-                        ShelfHeader("Playlists") { nav.push(Screen.Playlists) }
-                        HorizontalTiles(d.playlists) { p ->
-                            CoverTile(Navidrome.coverUrl(p.coverArt, 400), p.name, "${p.songCount} songs") { nav.push(Screen.PlaylistPage(p)) }
-                        }
-                    }
-                    AlbumShelf("Most Played", d.frequent) { nav.push(Screen.AlbumList("Most Played", "frequent")) }
-                    AlbumShelf("Rediscover", d.random) { nav.push(Screen.AlbumList("Rediscover", "random")) }
-                }
+            ) { d -> MusicHomeBody(d) }
+        }
+    }
+}
+
+/** Quick links under the greeting. */
+@Composable
+private fun MusicHomeTop(onShuffle: () -> Unit) = MusicQuickLinks(onShuffle)
+
+@Composable
+internal fun MusicHomeBody(d: MusicHomeData) {
+    val nav = LocalNav.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Column {
+        val hero = d.recent.firstOrNull() ?: d.newest.firstOrNull()
+        if (hero != null) {
+            Spacer(Modifier.height(20.dp))
+            JumpBackInCard(hero, if (d.recent.isNotEmpty()) "JUMP BACK IN" else "NEW IN YOUR LIBRARY")
+        }
+        Loader(cacheKey = "daily-mixes", load = { app.homeplay.data.Mixes.daily(ctx) }, error = { _, _ -> }, loading = {}) { mixes ->
+            MixCards(mixes)
+        }
+        AlbumShelf("Recently Played", d.recent.drop(1)) { nav.push(Screen.AlbumList("Recently Played", "recent")) }
+        AlbumShelf("Recently Added", d.newest, wide = true) { nav.push(Screen.AlbumList("Recently Added", "newest")) }
+        if (d.playlists.isNotEmpty()) {
+            ShelfHeader("Playlists") { nav.push(Screen.Playlists) }
+            HorizontalTiles(d.playlists) { p ->
+                CoverTile(Navidrome.coverUrl(p.coverArt, 400), p.name, "${p.songCount} songs") { nav.push(Screen.PlaylistPage(p)) }
             }
         }
+        AlbumShelf("Most Played", d.frequent) { nav.push(Screen.AlbumList("Most Played", "frequent")) }
+        AlbumShelf("Rediscover", d.random) { nav.push(Screen.AlbumList("Rediscover", "random")) }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -170,12 +174,12 @@ private fun <T> HorizontalTiles(list: List<T>, tile: @Composable (T) -> Unit) {
 }
 
 @Composable
-private fun AlbumShelf(title: String, albums: List<Album>, onSeeAll: () -> Unit) {
+private fun AlbumShelf(title: String, albums: List<Album>, wide: Boolean = false, onSeeAll: () -> Unit) {
     if (albums.isEmpty()) return
     val nav = LocalNav.current
     ShelfHeader(title, onSeeAll)
     HorizontalTiles(albums) { a ->
-        CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, a.artist) { nav.push(Screen.AlbumPage(a)) }
+        CoverTile(Navidrome.coverUrl(a.coverArt, 500), a.name, a.artist, width = if (wide) 200.dp else 152.dp) { nav.push(Screen.AlbumPage(a)) }
     }
 }
 

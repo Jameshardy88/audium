@@ -1,5 +1,9 @@
 package app.homeplay.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -287,7 +291,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
         Modifier
             .fillMaxSize()
             .graphicsLayer { translationY = pullDown.coerceAtLeast(0f) }
-            .background(Brush.verticalGradient(listOf(top, bottom)))
+            .background(bottom)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = { if (pullDown > 300f) onClose() else pullDown = 0f },
@@ -295,14 +299,16 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                 ) { _, dy -> pullDown += dy }
             },
     ) {
+        val palette = rememberArtPalette(s.art) ?: listOf(top, top, bottom, top)
+        val animated = palette.map { androidx.compose.animation.animateColorAsState(it, tween(900), label = "pal").value }
+        AuroraBackground(animated, s.playWhenReady)
         if (Build.VERSION.SDK_INT >= 31) {
             AsyncImage(
                 model = s.art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(90.dp).graphicsLayer { alpha = 0.35f },
+                modifier = Modifier.fillMaxSize().blur(110.dp).graphicsLayer { alpha = 0.22f },
             )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.1f), Color.Black.copy(alpha = 0.55f)))))
         }
 
         Column(
@@ -330,12 +336,38 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                 LyricsView(s, c, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
             } else {
                 Spacer(Modifier.weight(0.4f))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                var swipe by remember { mutableFloatStateOf(0f) }
+                val swipeAnim by animateFloatAsState(swipe, spring(dampingRatio = 0.7f, stiffness = 400f), label = "swipe")
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(1f).then(
+                        if (s.isMusic) Modifier.pointerInput(s.mediaId) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    val limit = size.width * 0.28f
+                                    when {
+                                        swipe < -limit && s.hasNext -> { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); c.seekToNext() }
+                                        swipe > limit -> { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); c.seekToPrevious() }
+                                    }
+                                    swipe = 0f
+                                },
+                                onDragCancel = { swipe = 0f },
+                            ) { _, dx -> swipe += dx }
+                        } else Modifier
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ArtGlow(animated[1], s.playWhenReady, Modifier.matchParentSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f })
                     Cover(
                         s.art,
-                        Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = artScale; scaleY = artScale },
-                        corner = 14.dp,
-                        elevation = if (s.playWhenReady) 32.dp else 12.dp,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = artScale; scaleY = artScale
+                            translationX = swipeAnim
+                            rotationZ = swipeAnim / 60f
+                            alpha = 1f - (kotlin.math.abs(swipeAnim) / (size.width * 1.6f)).coerceIn(0f, 0.5f)
+                        },
+                        corner = 22.dp,
+                        elevation = if (s.playWhenReady) 40.dp else 14.dp,
                     )
                 }
                 Spacer(Modifier.weight(0.4f))
@@ -344,7 +376,13 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
             // Title
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(s.title, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        s.title,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, letterSpacing = (-0.03).em),
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500),
+                    )
                     Text(
                         if (chapter != null) chapter.title.ifEmpty { "Chapter ${chapterIndex + 1}" } else s.subtitle,
                         style = MaterialTheme.typography.bodyLarge,
@@ -381,7 +419,16 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                 }
             } else {
             // Scrubber
-            Scrubber(
+            if (s.isMusic) WaveScrubber(
+                value = dragging ?: frac,
+                seed = s.mediaId,
+                active = dragging != null,
+                onChange = { dragging = it },
+                onDone = {
+                    dragging?.let { seekTo(it) }
+                    dragging = null
+                },
+            ) else Scrubber(
                 value = dragging ?: frac,
                 active = dragging != null,
                 onChange = { dragging = it },
@@ -592,20 +639,36 @@ private fun SheetList(title: String, options: List<String>, selected: Int, onPic
 
 @Composable
 private fun PlayPause(playing: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = Color.White, contentColor = Color.Black, modifier = Modifier.size(78.dp)) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Surface(
+        onClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onClick() },
+        shape = CircleShape, color = Color.White, contentColor = Color.Black,
+        interactionSource = source,
+        shadowElevation = 18.dp,
+        modifier = Modifier.size(82.dp).pressScale(source, 0.88f),
+    ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (playing) "Pause" else "Play",
-                modifier = Modifier.size(42.dp),
-            )
+            androidx.compose.animation.Crossfade(playing, animationSpec = tween(180), label = "pp") { p ->
+                Icon(
+                    if (p) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (p) "Pause" else "Play",
+                    modifier = Modifier.size(44.dp),
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun BigIcon(icon: ImageVector, label: String, size: Int, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size((size + 20).dp)) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    IconButton(
+        onClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onClick() },
+        enabled = enabled, interactionSource = source,
+        modifier = Modifier.size((size + 20).dp).pressScale(source, 0.8f),
+    ) {
         Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(size.dp))
     }
 }
