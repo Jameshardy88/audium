@@ -533,7 +533,7 @@ fun MixScreen(mix: app.homeplay.data.Mixes.Mix) {
 private fun AlbumFooter(album: Album, songs: List<Song>) {
     val mins = songs.sumOf { it.duration } / 60
     val facts = listOfNotNull(
-        ("RELEASED" to album.year.toString()).takeIf { album.year > 0 },
+        ("YEAR" to album.year.toString()).takeIf { album.year > 0 },
         "SONGS" to "${songs.size}",
         "LENGTH" to if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m",
         ("GENRE" to album.genre).takeIf { album.genre.isNotEmpty() },

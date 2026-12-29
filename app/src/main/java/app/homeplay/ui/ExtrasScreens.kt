@@ -132,7 +132,7 @@ IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.Ba
         item { SearchField(query, { query = it }, "Search stations, e.g. Planet Rock") }
         if (query.isBlank()) item {
             QuickLinks(listOf(
-                QuickLink("Add by link", Icons.Filled.Add, primary = true) { adding = true },
+                QuickLink("Add by link", Icons.Filled.Add) { adding = true },
                 QuickLink("Search everything", Icons.Filled.Search) { nav.push(Screen.SearchAll) },
             ))
         }
@@ -506,13 +506,13 @@ private fun PodcastResultRow(p: PodcastResult, rank: Int = 0) {
                 }
             },
             shape = RoundedCornerShape(50),
-            color = if (done) MaterialTheme.colorScheme.surfaceContainerHighest else Lime,
-            contentColor = if (done) MaterialTheme.colorScheme.primary else Ink,
+            color = if (done) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.primary,
         ) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     done -> Icon(Icons.Filled.Check, null, modifier = Modifier.size(16.dp))
-                    addingFeed == p.feedUrl -> PlayingBars(Ink, Modifier.size(14.dp), true)
+                    addingFeed == p.feedUrl -> PlayingBars(MaterialTheme.colorScheme.primary, Modifier.size(14.dp), true)
                     else -> Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.width(5.dp))

@@ -1,6 +1,4 @@
-- New: Discover. Trial songs from artists you don't have yet, picked from the music you love and play most.
-- Lidarr fetches each trial song (a single, or a short EP, never a whole album) into a separate folder on your NAS, so trials stay out of your collection.
-- Keep fetches the whole album the song is from into your main library and deletes the trial. If a song was never on an album, Audium asks whether to keep it as a single or remove it.
-- Remove deletes it and tells Lidarr never to add that artist again. Not for me does the same, and suggests fewer artists in that direction.
-- Audium keeps 15 trial songs waiting and only fetches more when fewer than 10 are left. Songs you play all the way through twice without deciding are swapped out.
-- Find it on the Music tab. To set it up: add Lidarr in Settings, then Servers, then choose the folders in Settings, then Discover.
+- Stats: your listening time and the chart now come first. Week, Month, Year and All are one neat control, with the daily goal and year in review underneath.
+- Calmer colours: lime is now kept for the main action on a page. Play and Add buttons in lists are quieter, and shortcuts such as All Books no longer look switched on.
+- Large text and narrow screens: buttons on the big cards no longer split over two lines, and Settings descriptions are no longer cut off.
+- Dates on the Stats chart are no longer clipped.

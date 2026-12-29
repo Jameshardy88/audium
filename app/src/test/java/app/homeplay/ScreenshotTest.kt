@@ -78,7 +78,18 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h860dp-night-xxhdpi")
-class ScreenshotTest {
+abstract class ScreenshotTest(private val shard: Int) {
+    /** The pictures are split between three classes, so they can be drawn side by side. */
+    @get:Rule(order = -1)
+    val split = org.junit.rules.TestRule { base, desc ->
+        object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                org.junit.Assume.assumeTrue((desc.methodName.hashCode() and 0x7fffffff) % 3 == shard)
+                base.evaluate()
+            }
+        }
+    }
+
     @get:Rule
     val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
@@ -818,4 +829,16 @@ class ScreenshotTest {
             }
         }
     }
+
+    // Large text and a narrow screen, where words are most likely to be cut off.
+    private fun tight() { prefix = "tight_"; RuntimeEnvironment.setFontScale(1.3f) }
+    @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_booksHome() { tight(); booksHomeTall() }
+    @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_podcastsHome() { tight(); podcastsHome() }
+    @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_settings() { tight(); settings() }
+    @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_stats() { tight(); statsAll() }
+    @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_albumPage() { tight(); albumPage() }
 }
+
+class ScreenshotTestA : ScreenshotTest(0)
+class ScreenshotTestB : ScreenshotTest(1)
+class ScreenshotTestC : ScreenshotTest(2)

@@ -311,7 +311,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
         val scope = rememberCoroutineScope()
         Column {
             QuickLinks(listOf(
-                QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks, primary = true) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
+                QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
                 QuickLink("Series", Icons.Filled.AutoStories) { nav.push(Screen.SeriesList(libraryId)) },
                 QuickLink("Authors", Icons.Filled.Person) { nav.push(Screen.AuthorList(libraryId)) },
                 QuickLink("In Progress", Icons.Filled.HourglassTop) { nav.push(Screen.BookGrid("In Progress", libraryId, Abs.filter("progress", "in-progress"), "media.metadata.title", false)) },
@@ -792,7 +792,7 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
         // Facts strip
         val facts = listOfNotNull(
             ("LENGTH" to fmtLong(total)).takeIf { total > 0 },
-            ("RELEASED" to d.year).takeIf { d.year.isNotEmpty() },
+            ("YEAR" to d.year).takeIf { d.year.isNotEmpty() },
             ("CHAPTERS" to "${d.chapters.size}").takeIf { d.chapters.size > 1 },
         )
         if (facts.isNotEmpty()) {
@@ -1056,7 +1056,7 @@ private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
         val scope = rememberCoroutineScope()
         Column {
             QuickLinks(listOf(
-                QuickLink("Up Next", Icons.AutoMirrored.Filled.PlaylistPlay, primary = true) { nav.push(Screen.UpNext) },
+                QuickLink("Up Next", Icons.AutoMirrored.Filled.PlaylistPlay) { nav.push(Screen.UpNext) },
                 QuickLink("New Episodes", Icons.Filled.NewReleases) { nav.push(Screen.NewEpisodes(libraryId)) },
                 QuickLink("Find Podcasts", Icons.Filled.AddCircleOutline) { nav.push(Screen.PodcastSearch) },
             ))

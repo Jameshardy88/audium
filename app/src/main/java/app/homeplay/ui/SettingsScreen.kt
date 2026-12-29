@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,7 +101,7 @@ private val sections = listOf(
             else -> "${Prefs.discoverTarget} trial songs at a time"
         }
     },
-    Section("sound", "Sound", Icons.Filled.GraphicEq) { "Equaliser" + if (AudioFx.enabled) " on" else "" + ", voice boost, volume" },
+    Section("sound", "Sound", Icons.Filled.GraphicEq) { (if (AudioFx.enabled) "Equaliser on" else "Equaliser") + ", voice boost, volume" },
     Section("sleep", "Sleep timer", Icons.Filled.Bedtime) { if (Prefs.bedtimeTimer) "Starts at night (${Prefs.bedtimeMinutes} min)" else "Fade out, shake for more" },
     Section("car", "Car and headphones", Icons.Filled.DirectionsCar) { if (Prefs.autoResume) "Carries on when reconnected" else "Android Auto, reconnecting" },
     Section("offline", "Downloads and offline", Icons.Filled.DownloadForOffline) { "Overnight downloads, no-signal, data use" },
@@ -127,7 +128,7 @@ fun SettingsScreen() {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(sec.title, style = MaterialTheme.typography.titleSmall)
-                            Text(sec.summary(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(sec.summary(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -544,7 +545,7 @@ private fun SwitchRow(label: String, checked: Boolean, info: String? = null, onC
 private fun NavRow(label: String, value: String, info: String? = null, busy: Boolean = false, onClick: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
                 if (info != null) InfoButton(open) { open = !open }

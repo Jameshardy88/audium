@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -89,29 +90,55 @@ fun StatsScreen(start: String, preview: Stats.Data? = null) {
     var range by rememberSaveable { mutableStateOf(Range.MONTH) }
     ScreenScaffold(title = "Stats") {
         item {
-            val year = app.homeplay.data.YearReview.defaultYear()
-            val nav = LocalNav.current
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Lime, LimeDeep)))
-                    .clickable { nav.push(Screen.YearInReview) }
-                    .padding(18.dp),
-            ) {
-                Column {
-                    Text("Your $year in Review", color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Your year of listening, in a few swipes", color = Ink.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-        item { GoalCard() }
-        item {
             ChipRow { SECTIONS.forEach { (k, label) -> item { Chip(label, section == k) { section = k } } } }
-            ChipRow { Range.entries.forEach { r -> item { Chip(r.label, range == r) { range = r } } } }
+            RangePicker(range) { range = it }
         }
         item {
             Loader("stats", load = { preview ?: Stats.load(ctx) }) { data ->
                 val v = remember(data, section, range) { Stats.View(data, section, range) }
                 StatsBody(v, data)
+            }
+        }
+    }
+}
+
+/** Your year in review, as a slim row under the chart. */
+@Composable
+private fun YearBanner() {
+    val year = app.homeplay.data.YearReview.defaultYear()
+    val nav = LocalNav.current
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Lime, LimeDeep)))
+            .clickable { nav.push(Screen.YearInReview) }
+            .padding(18.dp),
+    ) {
+        Column {
+            Text("Your $year in Review", color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Your year of listening, in a few swipes", color = Ink.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Week, month, year or all time, as one quiet joined-up control. */
+@Composable
+private fun RangePicker(range: Range, onPick: (Range) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(4.dp),
+    ) {
+        Range.entries.forEach { r ->
+            val on = r == range
+            val bg by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent, tween(220), label = "range")
+            Box(
+                Modifier.weight(1f).clip(CircleShape).background(bg).clickable { onPick(r) }.padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (r == Range.ALL) "All" else r.label, maxLines = 1, softWrap = false,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -182,6 +209,8 @@ private fun StatsBody(v: Stats.View, data: Stats.Data) {
                 if (v.section == "music" || v.section == "radio") "Nothing yet. ${sectionName(v.section)} stats start counting as you listen in Audium."
                 else "No listening recorded yet."
             )
+            GoalCard()
+            YearBanner()
             return
         }
 
@@ -190,6 +219,8 @@ private fun StatsBody(v: Stats.View, data: Stats.Data) {
             CardTitle(if (v.bucketIsDay) "Day by Day" else if (v.range == Range.YEAR || v.buckets.firstOrNull()?.label?.length != 4) "Month by Month" else "Year by Year")
             ListeningBars(v)
         }
+        GoalCard()
+        YearBanner()
 
         // ---------- Tiles
         Row(Modifier.padding(horizontal = 14.dp)) {
@@ -507,6 +538,7 @@ private fun SplitBar(parts: List<Pair<String, Double>>) {
 }
 
 /** The main chart: one bar per day, month or year. Stacked by section on the "All" page. Tap a bar for its numbers. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ListeningBars(v: Stats.View) {
     var selected by remember(v) { mutableStateOf<Int?>(null) }
@@ -600,13 +632,13 @@ private fun ListeningBars(v: Stats.View) {
     // Axis labels (only some, so they never collide)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 30.dp)) {
         buckets.forEach { b ->
-            Text(b.label, style = MaterialTheme.typography.labelSmall, color = sub, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            Text(b.label, style = MaterialTheme.typography.labelSmall, color = sub, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).wrapContentWidth(unbounded = true))
         }
     }
 
     // Legend on the stacked chart
     if (v.section == "all") {
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             kinds.filter { k -> v.byKind.any { it.first == k && it.second > 0 } }.forEach { k ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(9.dp).clip(CircleShape).background(colors.getValue(k)))

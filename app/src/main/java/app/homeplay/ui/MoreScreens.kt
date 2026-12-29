@@ -477,7 +477,7 @@ private fun NewEpisodeRow(ref: AbsEpisodeRef, dateFormat: SimpleDateFormat, onOp
         UpNextButton(app.homeplay.data.UpNext.Entry(ref.item.id, ref.episode.id, ref.episode.title, ref.item.title, ref.episode.duration))
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Surface(
-            onClick = onPlay, shape = CircleShape, color = Lime, contentColor = Ink,
+            onClick = onPlay, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.primary,
             interactionSource = source, modifier = Modifier.padding(end = 6.dp).size(42.dp).pressScale(source, 0.88f),
         ) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, "Play", modifier = Modifier.size(24.dp)) }

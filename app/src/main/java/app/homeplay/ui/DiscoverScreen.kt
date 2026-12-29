@@ -272,8 +272,8 @@ private fun TrialButton(text: String, icon: androidx.compose.ui.graphics.vector.
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
         onClick = onClick, shape = RoundedCornerShape(50), interactionSource = source,
-        color = if (primary) Lime else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (primary) Ink else MaterialTheme.colorScheme.primary,
+        color = if (primary) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         modifier = modifier.height(44.dp).pressScale(source, 0.95f),
     ) {
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {

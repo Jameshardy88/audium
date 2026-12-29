@@ -102,6 +102,10 @@ fun HeroCard(
     val palette = rememberArtPalette(art) ?: if (art == null) colourFor(title).let { listOf(it, it, it.copy(alpha = 0.6f), it) }
         else listOf(Ink, LimeDeep, Color(0xFF1C1D22), Lime)
     val source = remember { MutableInteractionSource() }
+    // On a narrow screen, or with large text, the cover gives up space so the words and button fit.
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val room = cfg.screenWidthDp / cfg.fontScale.coerceAtLeast(1f)
+    val coverSize = when { room < 330 -> 88.dp; room < 375 -> 112.dp; progress != null -> 132.dp; else -> 150.dp }
     Box(
         Modifier
             .padding(horizontal = 20.dp)
@@ -116,11 +120,11 @@ fun HeroCard(
         Row(Modifier.fillMaxWidth().heightIn(min = 212.dp).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             if (art == null && fallbackIcon != null) {
                 Box(
-                    Modifier.size(150.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.14f)),
+                    Modifier.size(coverSize).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) { Icon(fallbackIcon, null, tint = Color.White, modifier = Modifier.size(64.dp)) }
             } else {
-                Cover(art, Modifier.size(if (progress != null) 132.dp else 150.dp), corner = 16.dp, elevation = 24.dp)
+                Cover(art, Modifier.size(coverSize), corner = 16.dp, elevation = 24.dp)
             }
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
@@ -150,7 +154,7 @@ fun HeroCard(
                     Row(Modifier.padding(start = 12.dp, end = 18.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(playLabel, style = MaterialTheme.typography.labelLarge)
+                        Text(playLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                     }
                 }
             }

@@ -70,6 +70,7 @@ android {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo1.maven.org/maven2")
             it.systemProperty("robolectric.dependency.repo.id", "central")
             it.maxHeapSize = "3g"
+            it.maxParallelForks = 3
         }
     }
     lint {

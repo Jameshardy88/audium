@@ -276,7 +276,7 @@ private class Carry(
     val progress: Float = 0f, val tint: Color? = null, val onPlay: () -> Unit,
 )
 
-/** One "carry on" card: cover with a type label and a lime play button, then the title. */
+/** One "carry on" card: cover with a type label and a play button, then the title. */
 @Composable
 private fun CarryCard(c: Carry) {
     val source = remember { MutableInteractionSource() }
@@ -292,12 +292,13 @@ private fun CarryCard(c: Carry) {
                 Text(c.label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.08.em), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
             }
             Surface(
-                onClick = c.onPlay, shape = CircleShape, color = Lime, contentColor = Ink, shadowElevation = 6.dp,
+                onClick = c.onPlay, shape = CircleShape, color = Color.Black.copy(alpha = 0.55f), contentColor = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(9.dp).size(40.dp),
             ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, "Play", modifier = Modifier.size(24.dp)) } }
         }
-        if (c.progress > 0f) {
-            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        // Always takes the same space, so titles line up whether or not there's progress to show.
+        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(if (c.progress > 0f) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)) {
+            if (c.progress > 0f) {
                 Box(Modifier.fillMaxWidth(c.progress.coerceIn(0f, 1f)).height(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             }
         }
@@ -358,7 +359,7 @@ private fun EpisodeLine(r: AbsEpisodeRef, onPlay: () -> Unit) {
             Text(r.episode.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (r.episode.duration > 0) Text(fmtLong(r.episode.duration), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Surface(onClick = onPlay, shape = CircleShape, color = Lime, contentColor = Ink, modifier = Modifier.size(40.dp)) {
+        Surface(onClick = onPlay, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp)) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, "Play", modifier = Modifier.size(22.dp)) }
         }
     }
