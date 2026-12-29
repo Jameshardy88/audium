@@ -394,4 +394,7 @@ class ScreenshotTest {
         player.playWhenReady = true
         shot("now_playing_podcast") { NowPlaying(onClose = {}, player = player) }
     }
+
+    @Test fun settingsOffline() = shot("settings_offline") { app.homeplay.ui.SettingsPageScreen("offline") }
+    @Test fun settingsSound() = shot("settings_sound") { app.homeplay.ui.SettingsPageScreen("sound") }
 }

@@ -1,1 +1,1 @@
-- Skip ad: a button in the podcast player. Each tap jumps 30 seconds ahead and shows how much you've skipped, with Undo if you went too far.
+- Settings reorganised into categories (Servers, Playback, Sound, Sleep timer, Car and headphones, Downloads and offline, Casting, Backup and updates, About). Explanations are hidden behind an ⓘ button on each option.

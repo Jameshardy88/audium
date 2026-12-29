@@ -226,7 +226,7 @@ fun BooksHome() {
         },
     ) {
         if (!Prefs.absConfigured) {
-            item { Message("Add your Audiobookshelf server in Settings to see your books.", "Open Settings") { nav.push(Screen.Settings) } }
+            item { Message("Add your Audiobookshelf server in Settings to see your books.", "Open Settings") { nav.push(Screen.SettingsPage("servers")) } }
             return@ScreenScaffold
         }
         item {
@@ -703,7 +703,7 @@ fun PodcastsHome() {
         },
     ) {
         if (!Prefs.absConfigured) {
-            item { Message("Add your Audiobookshelf server in Settings to see your podcasts.", "Open Settings") { nav.push(Screen.Settings) } }
+            item { Message("Add your Audiobookshelf server in Settings to see your podcasts.", "Open Settings") { nav.push(Screen.SettingsPage("servers")) } }
             return@ScreenScaffold
         }
         item {

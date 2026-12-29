@@ -100,7 +100,7 @@ IconButton(onClick = { nav.push(Screen.Stats("music")) }) { Icon(Icons.Filled.Ba
         },
     ) {
         if (!Prefs.ndConfigured) {
-            item { Message("Add your Navidrome server in Settings to see your music.", "Open Settings") { nav.push(Screen.Settings) } }
+            item { Message("Add your Navidrome server in Settings to see your music.", "Open Settings") { nav.push(Screen.SettingsPage("servers")) } }
             return@ScreenScaffold
         }
         item {

@@ -132,7 +132,7 @@ private fun App() {
 
     // First launch with nothing set up: open Settings.
     remember {
-        if (!Prefs.ndConfigured && !Prefs.absConfigured) stacks[0].add(Screen.Settings)
+        if (!Prefs.ndConfigured && !Prefs.absConfigured) stacks[0].add(Screen.SettingsPage("servers"))
         true
     }
 
@@ -159,7 +159,7 @@ private fun App() {
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 Column {
-                    app.homeplay.ui.ServerBanner(onOpenSettings = { stack.add(Screen.Settings) })
+                    app.homeplay.ui.ServerBanner(onOpenSettings = { stack.add(Screen.SettingsPage("servers")) })
                     app.homeplay.ui.UpdateBanner()
                     MiniPlayer(onOpen = { nowPlaying = true })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -231,6 +231,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.BooksHome -> BooksHome()
         Screen.PodcastsHome -> PodcastsHome()
         Screen.Settings -> SettingsScreen()
+        is Screen.SettingsPage -> app.homeplay.ui.SettingsPageScreen(screen.id)
         Screen.RadioHome -> RadioHome()
         Screen.Equalizer -> EqualizerScreen()
         Screen.LovedSongs -> LovedSongsScreen()
