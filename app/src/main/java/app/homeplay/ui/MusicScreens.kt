@@ -230,13 +230,13 @@ fun ArtistsScreen() {
                 Column {
                     artists.forEach { a ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { nav.push(Screen.ArtistPage(a)) }.padding(horizontal = 20.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().clickable { nav.push(Screen.ArtistPage(a)) }.padding(horizontal = 20.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Cover(Navidrome.coverUrl(a.coverArt, 150), Modifier.size(48.dp), shape = CircleShape)
-                            Spacer(Modifier.width(14.dp))
+                            Cover(Navidrome.coverUrl(a.coverArt, 150), Modifier.size(56.dp), shape = CircleShape, elevation = 4.dp)
+                            Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(if (a.albumCount == 1) "1 album" else "${a.albumCount} albums", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -300,9 +300,6 @@ fun ArtistScreen(artist: Artist) {
     }
 }
 
-private val genreColors = listOf(
-    0xFF6E3BFF, 0xFFFF375F, 0xFF0A84FF, 0xFF30B0C7, 0xFFFF9F0A, 0xFF34C759, 0xFFBF5AF2, 0xFFFF6B3D, 0xFF5E5CE6, 0xFFAC8E68,
-)
 
 @Composable
 fun GenresScreen() {
@@ -314,15 +311,19 @@ fun GenresScreen() {
                     genres.chunked(2).forEach { row ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { g ->
-                                val c = Color(genreColors[(g.name.hashCode() and 0x7fffffff) % genreColors.size])
+                                val h = (g.name.hashCode() and 0x7fffffff)
+                                val glowAt = androidx.compose.ui.geometry.Offset(if (h % 2 == 0) 0f else 600f, if (h % 3 == 0) 0f else 300f)
+                                val lime = MaterialTheme.colorScheme.primary
+                                val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                                 Box(
-                                    Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(12.dp))
-                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c, c.copy(alpha = 0.65f))))
-                                        .clickable { nav.push(Screen.GenreAlbums(g.name)) }
-                                        .padding(14.dp),
+                                    Modifier.weight(1f).height(104.dp).pressScale(source, 0.95f).clip(RoundedCornerShape(20.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(lime.copy(alpha = 0.10f + (h % 4) * 0.04f), Color.Transparent), center = glowAt, radius = 420f))
+                                        .clickable(interactionSource = source, indication = null) { nav.push(Screen.GenreAlbums(g.name)) }
+                                        .padding(16.dp),
                                 ) {
-                                    Text(g.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart))
-                                    Text("${g.albumCount}", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopEnd))
+                                    Text(g.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart))
+                                    Text("${g.albumCount}", color = lime, style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.TopEnd))
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -455,23 +456,33 @@ fun SongRow(s: Song, index: Int?, playing: Boolean, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var rating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val playingNow = playing && (rememberSnap()?.playWhenReady == true)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(start = 12.dp, end = 0.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (index != null) {
             Box(Modifier.width(30.dp)) {
-                if (playing) Icon(Icons.Filled.Equalizer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                if (playing) PlayingBars(MaterialTheme.colorScheme.primary, Modifier.size(16.dp), playingNow)
                 else Text("$index", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            Cover(Navidrome.coverUrl(s.coverArt, 120), Modifier.size(46.dp), corner = 6.dp)
+            Box(contentAlignment = Alignment.Center) {
+                Cover(Navidrome.coverUrl(s.coverArt, 120), Modifier.size(48.dp), corner = 10.dp)
+                if (playing) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)))
+                    PlayingBars(MaterialTheme.colorScheme.primary, Modifier.size(18.dp), playingNow)
+                }
+            }
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
                 s.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

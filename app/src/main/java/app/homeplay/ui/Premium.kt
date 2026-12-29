@@ -255,3 +255,20 @@ fun colourFor(name: String): Color {
     val hues = listOf(0xFF5F7A0F, 0xFF2A2B31, 0xFF3D4F0C, 0xFF3A3B42, 0xFF779918)
     return Color(hues[(name.hashCode() and 0x7fffffff) % hues.size])
 }
+
+/** Three little bars bouncing to show what's playing. */
+@Composable
+fun PlayingBars(color: Color, modifier: Modifier = Modifier, playing: Boolean = true) {
+    val t = rememberInfiniteTransition(label = "bars")
+    val a by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "a")
+    val b by t.animateFloat(1f, 0.25f, infiniteRepeatable(tween(560), RepeatMode.Reverse), label = "b")
+    val c by t.animateFloat(0.45f, 0.95f, infiniteRepeatable(tween(350), RepeatMode.Reverse), label = "c")
+    Canvas(modifier) {
+        val levels = if (playing) listOf(a, b, c) else listOf(0.35f, 0.6f, 0.45f)
+        val bw = size.width / 5
+        levels.forEachIndexed { i, l ->
+            val h = size.height * l
+            drawRoundRect(color, Offset(i * bw * 2, size.height - h), Size(bw, h), CornerRadius(bw / 2))
+        }
+    }
+}

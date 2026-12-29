@@ -89,20 +89,20 @@ fun SettingsScreen() {
             Group {
                 sections.forEachIndexed { i, sec ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { nav.push(Screen.SettingsPage(sec.id)) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().clickable { nav.push(Screen.SettingsPage(sec.id)) }.padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(32.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)) }
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(sec.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(sec.title, style = MaterialTheme.typography.titleSmall)
                             Text(sec.summary(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (i < sections.lastIndex) HorizontalDivider(Modifier.padding(start = 62.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    if (i < sections.lastIndex) HorizontalDivider(Modifier.padding(start = 68.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 }
             }
             Text(
@@ -368,7 +368,7 @@ private fun AboutPage() {
 // ---------------------------------------------------------------- building blocks
 
 @Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+private fun Divider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
 /** A small ⓘ that shows a longer explanation when tapped. */
 @Composable
@@ -480,10 +480,10 @@ private fun Group2Info(text: String) {
 @Composable
 internal fun GroupTitle(text: String) {
     Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 36.dp, end = 20.dp, top = 28.dp, bottom = 6.dp),
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.12f, androidx.compose.ui.unit.TextUnitType.Em), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 36.dp, end = 20.dp, top = 30.dp, bottom = 8.dp),
     )
 }
 
@@ -500,10 +500,11 @@ internal fun GroupFooter(text: String) {
 @Composable
 internal fun Group(content: @Composable () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-    ) { Column { content() } }
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    ) { Column(Modifier.padding(vertical = 4.dp)) { content() } }
 }
 
 @Composable

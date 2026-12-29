@@ -476,20 +476,20 @@ fun AuthorListScreen(libraryId: String) {
                 Column {
                     list.forEach { a ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { nav.push(Screen.AuthorPage(libraryId, a)) }.padding(horizontal = 20.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().clickable { nav.push(Screen.AuthorPage(libraryId, a)) }.padding(horizontal = 20.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(48.dp)) {
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(56.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text(a.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), style = MaterialTheme.typography.titleSmall)
+                                        Text(a.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                                Cover(Abs.authorImageUrl(a.id), Modifier.size(48.dp), shape = CircleShape)
+                                Cover(Abs.authorImageUrl(a.id), Modifier.size(56.dp), shape = CircleShape)
                             }
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(a.name, style = MaterialTheme.typography.bodyLarge)
+                                Text(a.name, style = MaterialTheme.typography.titleSmall)
                                 Text(if (a.numBooks == 1) "1 book" else "${a.numBooks} books", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }

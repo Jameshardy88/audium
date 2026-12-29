@@ -460,4 +460,20 @@ class ScreenshotTest {
         ))
         shot("show_page") { app.homeplay.ui.PodcastScreen(show) }
     }
+
+    @Test fun genresList() {
+        LoadCache.put("genres", listOf(
+            app.homeplay.data.Genre("Rock", 42, 42 * 10), app.homeplay.data.Genre("Electronic", 18, 18 * 10), app.homeplay.data.Genre("Jazz", 9, 9 * 10),
+            app.homeplay.data.Genre("Hip-Hop", 23, 23 * 10), app.homeplay.data.Genre("Classical", 6, 6 * 10), app.homeplay.data.Genre("Indie", 31, 31 * 10),
+        ))
+        shot("genres") { app.homeplay.ui.GenresScreen() }
+    }
+
+    @Test fun lovedSongsList() {
+        shot("songs_list") {
+            androidx.compose.foundation.layout.Column {
+                songs.take(6).forEachIndexed { i, s -> app.homeplay.ui.SongRow(s, index = null, playing = i == 1) {} }
+            }
+        }
+    }
 }

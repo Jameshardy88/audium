@@ -1,3 +1,6 @@
-- New colours: Black, White and Acid Lime, in golden-ratio proportions (mostly black, then white, with lime as the accent).
-- Lime buttons and chips now have black text so they stay easy to read.
-- Artwork colours and blurs are unchanged: the player, big cards and page headers still take their colours from each cover.
+- New look, part 5: lists and Settings.
+- Songs: the one playing gets a soft lime highlight with little bouncing bars, and titles are bolder.
+- Artists and Authors: bigger round photos, with lime initials when there's no photo.
+- Genres: dark tiles with a gentle lime glow and the album count in lime.
+- Browse rows and search boxes: rounder, with lime icons on dark tiles.
+- Settings: rounder cards with a fine edge, lime section headings and larger icons.
