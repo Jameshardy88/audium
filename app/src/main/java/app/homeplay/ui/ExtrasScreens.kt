@@ -1,5 +1,6 @@
 package app.homeplay.ui
 
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.lazy.items
 import android.widget.Toast
@@ -71,6 +72,9 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         placeholder = { Text(placeholder) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = if (value.isEmpty()) null else {
+            { IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, "Clear") } }
+        },
         singleLine = true,
         shape = RoundedCornerShape(50),
         colors = TextFieldDefaults.colors(

@@ -1,5 +1,20 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.History
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import android.content.Intent
 import android.util.Base64
 import android.widget.Toast
@@ -136,23 +151,57 @@ fun SearchAllScreen() {
         }
     }
 
+    var filter by rememberSaveable { mutableStateOf("All") }
+    var recents by remember { mutableStateOf(Prefs.recentSearches()) }
+    LaunchedEffect(result) {
+        val r = result ?: return@LaunchedEffect
+        if (!r.isEmpty) { delay(1500); Prefs.addRecentSearch(query); recents = Prefs.recentSearches() }
+    }
+    val lime = MaterialTheme.colorScheme.primary
+
     ScreenScaffold(title = "Search") {
         item { SearchField(query, { query = it }, "Books, podcasts, music, radio") }
+        item {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp).height(3.dp)) {
+                androidx.compose.animation.AnimatedVisibility(busy, enter = fadeIn(), exit = fadeOut()) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape), color = lime, trackColor = lime.copy(alpha = 0.15f))
+                }
+            }
+        }
         val r = result
         if (r == null) {
-            if (busy) item { Message("Searching…") }
+            if (!busy) item { SearchStart(recents, onPick = { query = it }, onClear = { Prefs.clearRecentSearches(); recents = emptyList() }) }
             return@ScreenScaffold
         }
-        if (r.books.isNotEmpty()) {
+        val m = r.music
+        val counts = listOf(
+            "Books" to r.books.size,
+            "Podcasts" to r.podcasts.size,
+            "Music" to ((m?.artists?.size ?: 0) + (m?.albums?.size ?: 0) + (m?.songs?.size ?: 0)),
+            "Radio" to r.stations.size,
+        ).filter { it.second > 0 }
+        if (counts.isEmpty()) {
+            item { Message("Nothing found for \"$query\". Check the spelling, or try fewer words.") }
+            return@ScreenScaffold
+        }
+        if (filter != "All" && counts.none { it.first == filter }) filter = "All"
+        if (counts.size > 1) item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                item { Chip("All", filter == "All") { filter = "All" } }
+                items(counts) { (k, n) -> Chip("$k  $n", filter == k) { filter = k } }
+            }
+        }
+        val show = { k: String -> filter == "All" || filter == k }
+        if (filter == "All") topResult(r, query)?.let { t -> item { TopResultCard(t) } }
+        if (show("Books") && r.books.isNotEmpty()) {
             item { ShelfHeader("Books") }
             item { TileRow(r.books) { BookTile(it) } }
         }
-        if (r.podcasts.isNotEmpty()) {
+        if (show("Podcasts") && r.podcasts.isNotEmpty()) {
             item { ShelfHeader("Podcasts") }
             item { TileRow(r.podcasts) { BookTile(it) } }
         }
-        val m = r.music
-        if (m != null && m.artists.isNotEmpty()) {
+        if (show("Music") && m != null && m.artists.isNotEmpty()) {
             item { ShelfHeader("Artists") }
             item {
                 TileRow(m.artists) { a ->
@@ -160,7 +209,7 @@ fun SearchAllScreen() {
                 }
             }
         }
-        if (m != null && m.albums.isNotEmpty()) {
+        if (show("Music") && m != null && m.albums.isNotEmpty()) {
             item { ShelfHeader("Albums") }
             item {
                 TileRow(m.albums) { a ->
@@ -168,19 +217,105 @@ fun SearchAllScreen() {
                 }
             }
         }
-        if (m != null && m.songs.isNotEmpty()) {
-            val songs = m.songs.take(15)
+        if (show("Music") && m != null && m.songs.isNotEmpty()) {
+            val songs = m.songs.take(if (filter == "Music") 30 else 8)
             item { ShelfHeader("Songs") }
             songs.forEachIndexed { i, s -> item(key = "song-${s.id}-$i") { SongRow(s, index = null, playing = false) { Playback.playSongs(songs, i) } } }
         }
-        if (r.stations.isNotEmpty()) {
+        if (show("Radio") && r.stations.isNotEmpty()) {
             item { ShelfHeader("Radio") }
             r.stations.forEach { s -> item(key = "st-${s.id}") { StationRow(s, playing = false) } }
         }
-        val nothing = r.books.isEmpty() && r.podcasts.isEmpty() && r.stations.isEmpty() &&
-            (m == null || (m.artists.isEmpty() && m.albums.isEmpty() && m.songs.isEmpty()))
-        if (nothing) item { Message("Nothing found for \"$query\".") }
         item { Spacer(Modifier.height(40.dp)) }
+    }
+}
+
+private val AllResults.isEmpty
+    get() = books.isEmpty() && podcasts.isEmpty() && stations.isEmpty() &&
+        (music == null || (music.artists.isEmpty() && music.albums.isEmpty() && music.songs.isEmpty()))
+
+private class TopResult(val kind: String, val title: String, val sub: String, val art: String?, val circle: Boolean, val open: (Nav) -> Unit)
+
+/** The single best match: an artist or book whose name starts with the search, otherwise the first thing found. */
+private fun topResult(r: AllResults, q: String): TopResult? {
+    val m = r.music
+    fun starts(s: String) = s.startsWith(q.trim(), ignoreCase = true)
+    val artist = m?.artists?.firstOrNull { starts(it.name) }?.let { a -> TopResult("ARTIST", a.name, "Artist", Navidrome.coverUrl(a.coverArt, 400), true) { it.push(Screen.ArtistPage(a)) } }
+    val book = (r.books.firstOrNull { starts(it.title) } ?: r.books.firstOrNull())?.let { b -> TopResult("BOOK", b.title, b.author, Abs.coverUrl(b.id), false) { it.push(Screen.BookPage(b)) } }
+    val album = m?.albums?.firstOrNull()?.let { a -> TopResult("ALBUM", a.name, a.artist, Navidrome.coverUrl(a.coverArt, 400), false) { it.push(Screen.AlbumPage(a)) } }
+    val show = r.podcasts.firstOrNull()?.let { p -> TopResult("PODCAST", p.title, p.author, Abs.coverUrl(p.id), false) { it.push(Screen.PodcastPage(p)) } }
+    return artist ?: r.books.firstOrNull { starts(it.title) }?.let { book } ?: album ?: book ?: show
+}
+
+@Composable
+private fun TopResultCard(t: TopResult) {
+    val nav = LocalNav.current
+    val colors = rememberArtPalette(t.art)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier.padding(horizontal = 16.dp, vertical = 14.dp).fillMaxWidth().pressScale(source, 0.97f)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf((colors?.getOrNull(0) ?: LimeDeep).copy(alpha = 0.9f), MaterialTheme.colorScheme.surfaceContainer)))
+            .clickable(interactionSource = source, indication = null) { t.open(nav) }
+            .padding(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Cover(t.art, Modifier.size(96.dp), corner = if (t.circle) 48.dp else 14.dp, elevation = 10.dp)
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text("TOP RESULT · ${t.kind}", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.Bold), color = Lime)
+                Spacer(Modifier.height(4.dp))
+                Text(t.title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em), color = Paper, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (t.sub.isNotBlank()) Text(t.sub, style = MaterialTheme.typography.bodyMedium, color = Paper.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Paper.copy(alpha = 0.7f))
+        }
+    }
+}
+
+/** For the screenshot test: a top-result card without searching. */
+@Composable
+internal fun TopResultPreview(kind: String, title: String, sub: String, art: String?, circle: Boolean) =
+    TopResultCard(TopResult(kind, title, sub, art, circle) {})
+
+/** What the search page shows before anything is typed. */
+@Composable
+internal fun SearchStart(recents: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
+    val lime = MaterialTheme.colorScheme.primary
+    Column(Modifier.fillMaxWidth()) {
+        if (recents.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("RECENT", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.SemiBold), color = lime, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClear) { Text("Clear", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            recents.forEach { q ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onPick(q) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text(q, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.AutoMirrored.Filled.CallMade, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f })
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(top = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(120.dp).background(Brush.radialGradient(listOf(lime.copy(alpha = 0.22f), Color.Transparent))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Search, null, tint = lime, modifier = Modifier.size(30.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Everything, in one place", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                Text("Books, podcasts, music and radio", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

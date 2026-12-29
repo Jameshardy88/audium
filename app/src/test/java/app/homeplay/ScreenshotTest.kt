@@ -1,5 +1,6 @@
 package app.homeplay
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
@@ -508,6 +509,32 @@ class ScreenshotTest {
                 app.homeplay.ui.ChoiceGrid("Playback speed", "1.25×", "Remembered for this book", listOf("0.8×", "0.9×", "1×", "1.1×", "1.2×", "1.25×", "1.3×", "1.5×", "1.75×", "2×"), 5) {}
                 androidx.compose.foundation.layout.Spacer(Modifier.height(40.dp))
                 app.homeplay.ui.ChoiceGrid("Sleep timer", "Off", "Fades out gently at the end.", listOf("Off", "15 min", "30 min", "45 min", "1 hour", "Chapter end"), 0) {}
+            }
+        }
+    }
+
+    @Test fun searchPage() {
+        shot("search_page") {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+                androidx.compose.foundation.layout.Spacer(Modifier.height(30.dp))
+                app.homeplay.ui.SearchField("daft", {}, "Books, podcasts, music, radio")
+                androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    app.homeplay.ui.Chip("All", true) {}
+                    app.homeplay.ui.Chip("Music  14", false) {}
+                    app.homeplay.ui.Chip("Radio  3", false) {}
+                }
+                app.homeplay.ui.TopResultPreview("ARTIST", "Daft Punk", "Artist", "http://127.0.0.1:9/cover/ar1", true)
+                app.homeplay.ui.SearchStart(listOf("Project Hail Mary", "Planet Rock", "Foo Fighters"), {}, {})
+            }
+        }
+    }
+
+    @Test fun searchEmpty() {
+        shot("search_empty") {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+                androidx.compose.foundation.layout.Spacer(Modifier.height(30.dp))
+                app.homeplay.ui.SearchField("", {}, "Books, podcasts, music, radio")
+                app.homeplay.ui.SearchStart(emptyList(), {}, {})
             }
         }
     }

@@ -163,6 +163,15 @@ object Prefs {
 
     // ---------- Speed per book (falls back to the narrator's speed, then your usual speed)
 
+    /** The last few things searched for, newest first. */
+    fun recentSearches(): List<String> = str("recentSearches").split('\n').filter { it.isNotBlank() }
+    fun addRecentSearch(q: String) {
+        val t = q.trim()
+        if (t.length < 2) return
+        put("recentSearches", (listOf(t) + recentSearches().filterNot { it.equals(t, ignoreCase = true) }).take(8).joinToString("\n"))
+    }
+    fun clearRecentSearches() = put("recentSearches", "")
+
     fun speedFor(itemId: String?, narrator: String?): Float {
         if (!itemId.isNullOrEmpty() && sp.contains("speed:$itemId")) return sp.getFloat("speed:$itemId", bookSpeed)
         if (!narrator.isNullOrBlank() && sp.contains("nspeed:${narrator.lowercase()}")) return sp.getFloat("nspeed:${narrator.lowercase()}", bookSpeed)

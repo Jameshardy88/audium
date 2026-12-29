@@ -1,5 +1,3 @@
-- New look, part 7: the player's pop-up sheets.
-- Queue: what's playing now sits at the top with bouncing bars, then everything coming up, with the next song marked.
-- Speed and sleep timer: a big lime readout of the current setting and a grid of buttons to pick from. The sleep timer counts down live.
-- Chapters: opens at the chapter you're on, which is highlighted with its own progress bar. Chapters you've finished are dimmed.
-- All sheets: rounder, darker and with bold titles.
+- New look, part 8: Search and Up Next.
+- Search: your recent searches show before you type (tap one to search again, or clear them). Results open with a big Top Result card in the colours of its artwork, and buttons along the top let you show only Books, Podcasts, Music or Radio. A thin lime line shows while it's searching, and there's an X to clear the box.
+- Up Next: a summary card with the total listening time in lime, the next episode highlighted, numbered rows and smaller move buttons.

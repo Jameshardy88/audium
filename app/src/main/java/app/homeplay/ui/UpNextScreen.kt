@@ -1,5 +1,16 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -74,36 +85,81 @@ private fun UpNextList(onPlay: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = UpNext.entries()
+    val lime = MaterialTheme.colorScheme.primary
     Column {
         if (list.isEmpty()) {
-            Message("Nothing lined up. Tap the list button on any episode to add it here, and it will play straight after the one you're listening to.")
+            Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(120.dp).background(Brush.radialGradient(listOf(lime.copy(alpha = 0.22f), Color.Transparent))), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, tint = lime, modifier = Modifier.size(30.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Nothing lined up", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    "Tap the list button on any episode and it will play straight after the one you're listening to.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${list.size} episode${if (list.size == 1) "" else "s"} · ${fmtLong(list.sumOf { it.duration })}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { UpNext.clear() }) { Text("Clear") }
+            // Summary card
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .background(Brush.radialGradient(listOf(lime.copy(alpha = 0.12f), Color.Transparent), center = Offset(900f, 0f), radius = 700f))
+                    .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(fmtLong(list.sumOf { it.duration }), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em), color = lime)
+                    Text("${list.size} episode${if (list.size == 1) "" else "s"} lined up", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                PillButton("Clear", { UpNext.clear() }, icon = Icons.Filled.Close)
             }
         }
         list.toList().forEachIndexed { i, e ->
             Row(
-                Modifier.fillMaxWidth().clickable {
-                    UpNext.remove(e.episodeId)
-                    scope.resume(ctx, e.itemId, e.episodeId)
-                    onPlay()
-                }.padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    .background(if (i == 0) lime.copy(alpha = 0.08f) else Color.Transparent)
+                    .clickable {
+                        UpNext.remove(e.episodeId)
+                        scope.resume(ctx, e.itemId, e.episodeId)
+                        onPlay()
+                    }.padding(start = 10.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Cover(Abs.coverUrl(e.itemId), Modifier.size(52.dp), corner = 8.dp)
+                Text(
+                    "${i + 1}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (i == 0) FontWeight.ExtraBold else FontWeight.Medium),
+                    color = if (i == 0) lime else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(26.dp),
+                )
+                Cover(Abs.coverUrl(e.itemId), Modifier.size(54.dp), corner = 12.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (i == 0) Text("NEXT", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.Bold), color = lime)
+                    Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOf(e.show, fmtLong(e.duration)).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = { UpNext.move(i, i - 1) }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Move up") }
-                IconButton(onClick = { UpNext.move(i, i + 1) }, enabled = i < list.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Move down") }
+                Column {
+                    SmallIcon(Icons.Filled.KeyboardArrowUp, "Move up", i > 0) { UpNext.move(i, i - 1) }
+                    SmallIcon(Icons.Filled.KeyboardArrowDown, "Move down", i < list.lastIndex) { UpNext.move(i, i + 1) }
+                }
                 IconButton(onClick = { UpNext.remove(e.episodeId) }) { Icon(Icons.Filled.Close, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            HorizontalDivider(Modifier.padding(start = 86.dp), color = MaterialTheme.colorScheme.outlineVariant)
         }
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+@Composable
+private fun SmallIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.2f), modifier = Modifier.size(22.dp))
     }
 }
