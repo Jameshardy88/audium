@@ -1,5 +1,9 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
@@ -509,10 +513,99 @@ fun AuthorListScreen(libraryId: String) {
 @Composable
 fun AuthorScreen(libraryId: String, author: AbsAuthor) {
     val cols = gridColumns()
-    ScreenScaffold(title = author.name) {
+    ScreenScaffold(title = author.name, largeTitle = false) {
         item {
             Loader("author-${author.id}", load = { Abs.items(libraryId, Abs.filter("authors", author.id)) }) { list ->
-                Column { list.chunked(cols).forEach { row -> BookGridRow(row, cols) } }
+                Column {
+                    AuthorHero(author, list)
+                    // Books grouped by series, in reading order, then everything else.
+                    val bySeries = list.filter { it.series.isNotEmpty() }
+                        .groupBy { it.series.substringBefore(" #").trim() }
+                        .mapValues { (_, b) -> b.sortedBy { it.series.substringAfter(" #", "").toDoubleOrNull() ?: 999.0 } }
+                    bySeries.forEach { (name, books) ->
+                        ShelfHeader(name)
+                        TileRow(books) { b ->
+                            Box {
+                                BookTile(b)
+                                b.series.substringAfter(" #", "").takeIf { it.isNotEmpty() }?.let { n ->
+                                    Surface(shape = RoundedCornerShape(50), color = Ink.copy(alpha = 0.8f), contentColor = Lime, modifier = Modifier.padding(8.dp)) {
+                                        Text("#$n", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val others = list.filter { it.series.isEmpty() }
+                    if (others.isNotEmpty()) {
+                        ShelfHeader(if (bySeries.isEmpty()) "Books" else "Other Books")
+                        others.chunked(cols).forEach { row -> BookGridRow(row, cols) }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthorHero(author: AbsAuthor, books: List<AbsItem>) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lime = MaterialTheme.colorScheme.primary
+    val photo = Abs.authorImageUrl(author.id)
+    val colors = rememberArtPalette(photo)
+    val finished = books.count { Abs.progress[it.id]?.isFinished == true }
+    val inProgress = books.filter { val p = Abs.progress[it.id]; p != null && !p.isFinished && p.progress > 0.005 }
+        .maxByOrNull { Abs.progress[it.id]?.lastUpdate ?: 0L }
+    Box(Modifier.fillMaxWidth()) {
+        AuroraBackground(colors ?: listOf(LimeDeep, Ink, Color(0xFF1C1D22), LimeDeep), playing = false, modifier = Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(Modifier.size(190.dp).background(Brush.radialGradient(listOf(lime.copy(alpha = 0.25f), Color.Transparent))))
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 16.dp, modifier = Modifier.size(150.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            author.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""),
+                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = lime,
+                        )
+                        Cover(photo, Modifier.size(150.dp), shape = CircleShape)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                author.name,
+                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.4f))
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val facts = listOf("BOOKS" to "${books.size}", "LISTENING" to fmtLong(books.sumOf { it.duration }), "FINISHED" to "$finished")
+                facts.forEachIndexed { i, (k, v) ->
+                    if (i > 0) Box(Modifier.width(1.dp).height(30.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(k, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(v, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = if (i == 2 && finished > 0) lime else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    }
+                }
+            }
+            if (inProgress != null) {
+                PillButton(
+                    "Continue: ${inProgress.title}",
+                    onClick = { scope.resume(ctx, inProgress.id) },
+                    icon = Icons.Filled.PlayArrow,
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                )
             }
         }
     }
@@ -552,87 +645,114 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
     val total = d.item.duration
     val started = resume > 5 && !finished
 
+    val lime = MaterialTheme.colorScheme.primary
+    val current = if (started) d.chapters.indexOfLast { it.start <= resume } else -1
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        val meta = listOfNotNull(
-            fmtLong(total).takeIf { total > 0 },
-            d.year.ifEmpty { null },
-            d.item.series.ifEmpty { null },
-        ).joinToString(" · ")
-        Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         if (d.narrator.isNotEmpty()) {
-            Text("Narrated by ${d.narrator}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+            Text("Narrated by ${d.narrator}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
-        Spacer(Modifier.height(18.dp))
+        if (d.item.series.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = lime) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Filled.LibraryBooks, null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(d.item.series.replace(" #", ", book "), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        // Facts strip
+        val facts = listOfNotNull(
+            ("LENGTH" to fmtLong(total)).takeIf { total > 0 },
+            ("RELEASED" to d.year).takeIf { d.year.isNotEmpty() },
+            ("CHAPTERS" to "${d.chapters.size}").takeIf { d.chapters.size > 1 },
+        )
+        if (facts.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(20.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                facts.forEachIndexed { i, (k, v) ->
+                    if (i > 0) Box(Modifier.width(1.dp).height(30.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(k, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(v, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), maxLines = 1)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
 
         if (d.tracks.isEmpty()) {
             Message("This book has no audio files.")
             return@Column
         }
 
+        // Progress card
+        if (started && total > 0) {
+            val f = (resume / total).toFloat().coerceIn(0f, 1f)
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .background(Brush.radialGradient(listOf(lime.copy(alpha = 0.12f), Color.Transparent), center = Offset(900f, 0f), radius = 700f))
+                    .padding(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${(f * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em), color = lime)
+                    Spacer(Modifier.width(10.dp))
+                    Text("${fmtLong(total - resume)} left", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 5.dp))
+                }
+                d.chapters.getOrNull(current)?.let { ch ->
+                    Text("You're on: ${ch.title.ifEmpty { "Chapter ${current + 1}" }}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(lime.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxWidth(f).height(6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(LimeDeep, lime))))
+                }
+            }
+        }
+
         PillButton(
             text = when {
-                started -> "Resume · ${fmtLong(total - resume)} left"
+                started -> "Resume"
                 finished -> "Listen Again"
                 else -> "Play"
             },
             onClick = { Playback.playBook(ctx, d, if (finished) 0.0 else resume) },
             icon = Icons.Filled.PlayArrow,
             primary = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
         )
-        if (started && total > 0) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ThinProgress((resume / total).toFloat(), Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                Text("${((resume / total) * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(18.dp))
+        // Round action buttons
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             when {
-                dl.complete -> PillButton("On Phone", onClick = { Downloads.deleteItem(ctx, id) }, icon = Icons.Filled.DownloadDone, modifier = Modifier.weight(1f))
-                dl.active -> PillButton("Saving ${(dl.fraction * 100).toInt()}%", onClick = {}, icon = Icons.Filled.Download, modifier = Modifier.weight(1f))
-                else -> PillButton(
-                    "Download",
-                    onClick = {
-                        scope.launch {
-                            runCatching { Downloads.download(ctx, id, files) }
-                                .onFailure { Toast.makeText(ctx, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
-                        }
-                    },
-                    icon = Icons.Filled.Download,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            PillButton(
-                if (finished) "Mark Unfinished" else "Mark Finished",
-                onClick = {
+                dl.complete -> RoundAction(Icons.Filled.DownloadDone, "On phone", on = true) { Downloads.deleteItem(ctx, id) }
+                dl.active -> RoundAction(Icons.Filled.Download, "Saving ${(dl.fraction * 100).toInt()}%", progress = dl.fraction) {}
+                else -> RoundAction(Icons.Filled.Download, "Download") {
                     scope.launch {
-                        runCatching { Abs.setFinished(id, null, total, !finished) }
-                            .onSuccess { if (!finished && Prefs.autoDeleteBooks) Downloads.deleteItem(ctx, id) }
-                            .onFailure { Toast.makeText(ctx, "Couldn't update: ${it.message}", Toast.LENGTH_LONG).show() }
+                        runCatching { Downloads.download(ctx, id, files) }
+                            .onFailure { Toast.makeText(ctx, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
                     }
-                },
-                icon = if (finished) Icons.Filled.Replay else Icons.Filled.TaskAlt,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (!started && !finished) {
-            val wanted = WantToRead.contains(id)
-            Spacer(Modifier.height(10.dp))
-            PillButton(
-                if (wanted) "On Your Want to Read List" else "Want to Read",
-                onClick = { WantToRead.toggle(d.item) },
-                icon = if (wanted) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkAdd,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (dl.complete) {
-            Text("Saved on this phone. Tap On Phone to remove it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+            RoundAction(if (finished) Icons.Filled.Replay else Icons.Filled.TaskAlt, if (finished) "Unfinish" else "Finished", on = finished) {
+                scope.launch {
+                    runCatching { Abs.setFinished(id, null, total, !finished) }
+                        .onSuccess { if (!finished && Prefs.autoDeleteBooks) Downloads.deleteItem(ctx, id) }
+                        .onFailure { Toast.makeText(ctx, "Couldn't update: ${it.message}", Toast.LENGTH_LONG).show() }
+                }
+            }
+            if (!started && !finished) {
+                val wanted = WantToRead.contains(id)
+                RoundAction(if (wanted) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkAdd, if (wanted) "On your list" else "Want to Read", on = wanted) { WantToRead.toggle(d.item) }
+            }
         }
 
         if (d.genres.isNotEmpty() && d.item.libraryId.isNotEmpty()) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 d.genres.take(3).forEach { g ->
                     Chip(g) { nav.push(Screen.BookGrid(g, d.item.libraryId, Abs.filter("genres", g), "media.metadata.title", false)) }
@@ -642,54 +762,118 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
 
         if (d.description.isNotBlank()) {
             var expanded by remember { mutableStateOf(false) }
-            Spacer(Modifier.height(22.dp))
-            Text("About", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(24.dp))
+            Text("About", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
             Spacer(Modifier.height(8.dp))
             Text(
                 HtmlCompat.fromHtml(d.description, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (expanded) Int.MAX_VALUE else 5,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable { expanded = !expanded },
             )
-            if (!expanded) {
-                Text("More", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { expanded = true }.padding(vertical = 4.dp))
-            }
+            Text(if (expanded) "Less" else "More", style = MaterialTheme.typography.labelLarge, color = lime, modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 6.dp))
         }
 
         if (d.chapters.size > 1) {
             var all by remember { mutableStateOf(false) }
-            val current = if (started) d.chapters.indexOfLast { it.start <= resume } else -1
-            Spacer(Modifier.height(22.dp))
-            Text("Chapters", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(4.dp))
-            val shown = if (all) d.chapters else d.chapters.take(8)
-            shown.forEachIndexed { i, ch ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { Playback.playBook(ctx, d, ch.start) }.padding(vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (i == current) Icon(Icons.Filled.Equalizer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
-                    else Text("${i + 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(16.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        ch.title.ifEmpty { "Chapter ${i + 1}" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (i == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(fmt(ch.end - ch.start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("Chapters", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.weight(1f))
+                Text("${d.chapters.size}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!all && d.chapters.size > 8) {
-                Text("Show all ${d.chapters.size} chapters", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { all = true }.padding(vertical = 12.dp))
+            Spacer(Modifier.height(8.dp))
+            val start = if (!all && current > 3) current - 2 else 0
+            val shown = if (all) d.chapters else d.chapters.drop(start).take(8)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(22.dp)).padding(6.dp),
+            ) {
+                shown.forEachIndexed { k, ch ->
+                    val i = if (all) k else start + k
+                    val isNow = i == current
+                    val past = current >= 0 && i < current
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(if (isNow) lime.copy(alpha = 0.10f) else Color.Transparent)
+                            .clickable { Playback.playBook(ctx, d, ch.start) }.padding(horizontal = 12.dp, vertical = 11.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(30.dp)) {
+                                if (isNow) PlayingBars(lime, Modifier.size(14.dp), rememberSnap()?.let { it.itemId == id && it.playWhenReady } == true)
+                                else Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (past) 0.5f else 1f))
+                            }
+                            Text(
+                                ch.title.ifEmpty { "Chapter ${i + 1}" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = when { isNow -> lime; past -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f); else -> MaterialTheme.colorScheme.onSurface },
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(fmt(ch.end - ch.start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (isNow) {
+                            val cf = ((resume - ch.start) / (ch.end - ch.start).coerceAtLeast(0.001)).toFloat().coerceIn(0f, 1f)
+                            Box(Modifier.padding(start = 30.dp, top = 8.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(lime.copy(alpha = 0.18f))) {
+                                Box(Modifier.fillMaxWidth(cf).height(4.dp).clip(CircleShape).background(lime))
+                            }
+                        }
+                    }
+                }
+            }
+            if (!all && d.chapters.size > shown.size) {
+                Text("Show all ${d.chapters.size} chapters", style = MaterialTheme.typography.labelLarge, color = lime, modifier = Modifier.clickable { all = true }.padding(vertical = 12.dp))
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
+    }
+    MoreByAuthor(d)
+    Spacer(Modifier.height(24.dp))
+}
+
+/** Other books by the same author, under the book page. */
+@Composable
+private fun MoreByAuthor(d: AbsDetail) {
+    val libId = d.item.libraryId
+    val name = d.item.author.split(",").firstOrNull()?.trim().orEmpty()
+    if (libId.isEmpty() || name.isEmpty()) return
+    val nav = LocalNav.current
+    Loader("more-by-$libId-$name", load = {
+        val a = Abs.authors(libId).firstOrNull { it.name.equals(name, ignoreCase = true) }
+        a to (a?.let { Abs.items(libId, Abs.filter("authors", it.id)) }.orEmpty().filter { it.id != d.item.id })
+    }, error = { _, _ -> }, loading = {}) { (author, books) ->
+        if (author != null && books.isNotEmpty()) {
+            Column {
+                ShelfHeader("More by ${author.name}") { nav.push(Screen.AuthorPage(libId, author)) }
+                TileRow(books.take(12)) { BookTile(it) }
+            }
+        }
+    }
+}
+
+/** A round button with a label underneath, like the row under a book. */
+@Composable
+private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean = false, progress: Float? = null, onClick: () -> Unit) {
+    val lime = MaterialTheme.colorScheme.primary
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(78.dp)) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = if (on) lime.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = if (on) lime else MaterialTheme.colorScheme.onSurface,
+            border = if (on) androidx.compose.foundation.BorderStroke(1.dp, lime.copy(alpha = 0.5f)) else null,
+            interactionSource = source,
+            modifier = Modifier.size(54.dp).pressScale(source, 0.9f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (progress != null) CircularProgressIndicator(progress = { progress }, strokeWidth = 2.dp, color = lime, trackColor = Color.Transparent, modifier = Modifier.size(50.dp))
+                Icon(icon, null, modifier = Modifier.size(24.dp))
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (on) lime else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

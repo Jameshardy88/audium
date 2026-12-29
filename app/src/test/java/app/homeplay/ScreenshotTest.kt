@@ -222,6 +222,27 @@ class ScreenshotTest {
 
     @Test fun bookPage() = shot("3_book_page") { BookScreen(books[0]) }
 
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun bookPageTall() {
+        LoadCache.put("more-by-lib1-Andy Weir", app.homeplay.data.AbsAuthor("au1", "Andy Weir", 3) to listOf(
+            AbsItem("b7", "The Martian", "Andy Weir", 39000.0, false, libraryId = "lib1"),
+            AbsItem("b8", "Artemis", "Andy Weir", 32000.0, false, libraryId = "lib1"),
+        ))
+        shot("book_page_tall") { BookScreen(books[0]) }
+    }
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun authorPage() {
+        val au = app.homeplay.data.AbsAuthor("au2", "James S. A. Corey", 4)
+        LoadCache.put("author-au2", listOf(
+            AbsItem("e1", "Leviathan Wakes", "James S. A. Corey", 72000.0, false, "The Expanse #1", "lib1"),
+            AbsItem("e2", "Caliban's War", "James S. A. Corey", 75000.0, false, "The Expanse #2", "lib1"),
+            AbsItem("e3", "Abaddon's Gate", "James S. A. Corey", 70000.0, false, "The Expanse #3", "lib1"),
+            AbsItem("e4", "The Mercy of Gods", "James S. A. Corey", 60000.0, false, libraryId = "lib1"),
+        ))
+        app.homeplay.data.Abs.progress = mapOf("e1" to ServerProgress(72000.0, 1.0, 1, true), "e2" to ServerProgress(30000.0, 0.4, 2, false))
+        shot("author_page") { app.homeplay.ui.AuthorScreen("lib1", au) }
+        app.homeplay.data.Abs.progress = emptyMap()
+    }
+
     @Test fun albumPage() = shot("4_album_page") { AlbumScreen(albums[0]) }
 
     @Test fun podcastsHome() = shot("5_podcasts_home") { PodcastsHome() }
