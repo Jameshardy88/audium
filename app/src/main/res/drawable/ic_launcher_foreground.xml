@@ -1,16 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Headphones -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#F2B84B"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:pathData="M34,62 L34,54 A20,20 0 0,1 74,54 L74,62" />
-    <path android:fillColor="#F2B84B" android:pathData="M28,58 h12 a3,3 0 0 1 3,3 v12 a3,3 0 0 1 -3,3 h-9 a3,3 0 0 1 -3,-3 z" />
-    <path android:fillColor="#F2B84B" android:pathData="M80,58 h-12 a3,3 0 0 0 -3,3 v12 a3,3 0 0 0 3,3 h9 a3,3 0 0 0 3,-3 z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateY="-4">
+    <!-- Soft lime glow behind the mark -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="64" android:gradientRadius="40">
+                <item android:offset="0" android:color="#40B8F01E"/>
+                <item android:offset="1" android:color="#00B8F01E"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Shadow under the ear cups -->
+    <path android:fillColor="#66000000" android:pathData="M29,59.5 h11 a4,4 0 0 1 4,4 v13 a4,4 0 0 1 -4,4 h-7 a6,6 0 0 1 -6,-6 v-13 a2,2 0 0 1 2,-2 z"/>
+    <path android:fillColor="#66000000" android:pathData="M79,59.5 h-11 a4,4 0 0 0 -4,4 v13 a4,4 0 0 0 4,4 h7 a6,6 0 0 0 6,-6 v-13 a2,2 0 0 0 -2,-2 z"/>
+    <!-- Headband -->
+    <path android:fillColor="#00000000" android:strokeWidth="7" android:strokeLineCap="round"
+        android:pathData="M33.5,62 L33.5,55 A20.5,20.5 0 0,1 74.5,55 L74.5,62">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="0" android:startY="32" android:endX="0" android:endY="64">
+                <item android:offset="0" android:color="#FFDFFF6B"/>
+                <item android:offset="1" android:color="#FF8DBA0F"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Gloss along the top of the band -->
+    <path android:fillColor="#00000000" android:strokeColor="#73FFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M38,45 A18,18 0 0,1 62,37.5"/>
+    <!-- Ear cups -->
+    <path android:pathData="M29,57 h11 a4,4 0 0 1 4,4 v13 a4,4 0 0 1 -4,4 h-7 a6,6 0 0 1 -6,-6 v-13 a2,2 0 0 1 2,-2 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="54" android:endX="0" android:endY="80">
+                <item android:offset="0" android:color="#FFD9FF5C"/>
+                <item android:offset="0.55" android:color="#FFB8F01E"/>
+                <item android:offset="1" android:color="#FF7FA512"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M79,57 h-11 a4,4 0 0 0 -4,4 v13 a4,4 0 0 0 4,4 h7 a6,6 0 0 0 6,-6 v-13 a2,2 0 0 0 -2,-2 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="54" android:endX="0" android:endY="80">
+                <item android:offset="0" android:color="#FFD9FF5C"/>
+                <item android:offset="0.55" android:color="#FFB8F01E"/>
+                <item android:offset="1" android:color="#FF7FA512"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Highlights on the cups -->
+    <path android:fillColor="#66FFFFFF" android:pathData="M30,59 h1.6 v13 a1.6,1.6 0 0 1 -1.6,0 z"/>
+    <path android:fillColor="#40FFFFFF" android:pathData="M66,59 h1.6 v13 a1.6,1.6 0 0 1 -1.6,0 z"/>
+    <!-- Sound bars -->
+        <path android:fillColor="#FFF2F2F0" android:pathData="M47,64.25 a1.75,1.75 0 0 1 3.5,0 v5.5 a1.75,1.75 0 0 1 -3.5,0 z"/>
+        <path android:fillColor="#FFF2F2F0" android:pathData="M52.25,60.25 a1.75,1.75 0 0 1 3.5,0 v13.5 a1.75,1.75 0 0 1 -3.5,0 z"/>
+        <path android:fillColor="#FFF2F2F0" android:pathData="M57.5,62.75 a1.75,1.75 0 0 1 3.5,0 v8.5 a1.75,1.75 0 0 1 -3.5,0 z"/>
+    </group>
 </vector>

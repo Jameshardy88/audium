@@ -1,3 +1,2 @@
-- New: Appearance in Settings. Choose Follow phone, Dark or Light. The whole app switches straight away.
-- Light mode has been designed properly: white cards on a warm off-white page, and buttons, chips and badges in acid lime with black text. A deeper green is used for lime text so it stays readable on white.
-- The player keeps taking its colours from what's playing, in both modes.
+- New app icon in Audium's colours: acid lime headphones with depth, gloss and a soft shadow, sound bars in the middle, on a black background with a gentle lime glow. On Android 13 and later it also works with themed (single-colour) icons.
+- New loading screen: the same mark on black, with the sound bars bouncing while Audium opens. No more grey flash at start-up.

@@ -16,7 +16,7 @@
         android:name=".HomeplayApp"
         android:icon="@mipmap/ic_launcher"
         android:label="Audium"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.Audium"
         android:usesCleartextTraffic="true">
 
         <!-- Lets Android Auto show Audium on the car's screen. -->

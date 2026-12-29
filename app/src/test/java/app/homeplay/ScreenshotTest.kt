@@ -1,5 +1,6 @@
 package app.homeplay
 
+import app.homeplay.R
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.height
@@ -726,4 +727,32 @@ class ScreenshotTest {
     @Test fun appearancePage() = shot("appearance_page") { app.homeplay.ui.SettingsPageScreen("appearance") }
     @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_appearancePage() { prefix = "light_"; appearancePage() }
     @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_goalCard() { prefix = "light_"; goalCard() }
+    @Test fun appIcon() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val px = 432
+        val out = Bitmap.createBitmap(px * 3 + 80, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(android.graphics.Color.rgb(60, 62, 70))
+        fun layers(x: Int, mask: android.graphics.Path?) {
+            val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+            val bc = Canvas(b)
+            listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).forEach { id ->
+                androidx.core.content.ContextCompat.getDrawable(ctx, id)!!.apply { setBounds(0, 0, px, px); draw(bc) }
+            }
+            c.save(); c.translate(x.toFloat(), 0f)
+            if (mask != null) c.clipPath(mask)
+            c.drawBitmap(b, 0f, 0f, null); c.restore()
+        }
+        val circle = android.graphics.Path().apply { addCircle(px / 2f, px / 2f, px / 2f * 66f / 108f * 1.5f, android.graphics.Path.Direction.CW) }
+        val rounded = android.graphics.Path().apply { addRoundRect(android.graphics.RectF(px * 0.09f, px * 0.09f, px * 0.91f, px * 0.91f), px * 0.22f, px * 0.22f, android.graphics.Path.Direction.CW) }
+        layers(0, circle)
+        layers(px + 40, rounded)
+        // Loading screen: the mark on black.
+        val s = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(s); sc.drawColor(android.graphics.Color.rgb(15, 16, 20))
+        androidx.core.content.ContextCompat.getDrawable(ctx, R.drawable.splash_mark)!!.apply { setBounds(0, 0, px, px); draw(sc) }
+        c.drawBitmap(s, (px * 2 + 80).toFloat(), 0f, null)
+        val dir = File("build/shots").apply { mkdirs() }
+        File(dir, "app_icon.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }
