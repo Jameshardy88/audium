@@ -1,4 +1,4 @@
-- New look, part 11: series pages and genre lists.
-- Series pages: the first books' covers fanned out over a soft glow, a "1 of 5 finished" line with a progress bar for each book, and a Continue or Start button. The books run down the page like stops on a line: finished ones get a lime tick, and the one you're on or up next is highlighted.
-- Series list: each series shows its covers stacked and fanned, like books on a table.
-- Genre and book lists (and music genres): a banner at the top with the title, how many there are and how long they'd take, beside their first covers.
+- New look, part 12: artist and playlist pages.
+- Artist pages: a big round photo glowing in the artist's colours, with how many releases, songs and hours you have. Play (their most popular songs), Shuffle and a Radio button. Their latest release gets its own card, then Popular songs, Albums, and Singles and EPs on separate shelves.
+- Playlist pages: the number of songs and total time under the title, and a "Featuring" line with the artists who appear most.
+- Playlists list: each playlist shows its total time, with a play button on the cover so you can start it without opening it.

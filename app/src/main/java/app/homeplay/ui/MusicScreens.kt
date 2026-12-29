@@ -1,5 +1,8 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.ui.unit.em
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -251,56 +254,120 @@ fun ArtistsScreen() {
     }
 }
 
+internal data class ArtistData(val albums: List<Album>, val top: List<Song>)
+
 @Composable
 fun ArtistScreen(artist: Artist) {
     val nav = LocalNav.current
-    val cols = gridColumns()
     ScreenScaffold(title = artist.name, largeTitle = false) {
         item {
-            Box {
-                ArtBackdrop(Navidrome.coverUrl(artist.coverArt, 600))
-                Column(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 64.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Cover(Navidrome.coverUrl(artist.coverArt, 600), Modifier.size(180.dp), shape = CircleShape, elevation = 16.dp)
-                    Spacer(Modifier.height(16.dp))
-                    Text(artist.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+            Loader("artist-${artist.id}", load = {
+                coroutineScope {
+                    val albums = async { Navidrome.artistAlbums(artist.id) }
+                    val top = async { Navidrome.topSongs(artist.name, 10) }
+                    ArtistData(albums.await(), top.await())
                 }
+            }) { d -> ArtistBody(artist, d) }
+        }
+    }
+}
+
+@Composable
+private fun ArtistBody(artist: Artist, d: ArtistData) {
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    val lime = MaterialTheme.colorScheme.primary
+    val current = rememberSnap()?.mediaId
+    val photo = Navidrome.coverUrl(artist.coverArt, 600)
+    val colors = rememberArtPalette(photo)
+    val albums = d.albums.sortedByDescending { it.year }
+    suspend fun allSongs() = albums.flatMap { runCatching { Navidrome.album(it.id).second }.getOrDefault(emptyList()) }
+    Column {
+        // Hero
+        Box(Modifier.fillMaxWidth()) {
+            AuroraBackground(colors ?: listOf(LimeDeep, Ink, Color(0xFF1C1D22), LimeDeep), playing = false, modifier = Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 48.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(contentAlignment = Alignment.Center) {
+                    ArtGlow(colors?.getOrNull(0) ?: lime, false, Modifier.size(250.dp))
+                    Cover(photo, Modifier.size(196.dp), shape = CircleShape, elevation = 18.dp)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("ARTIST", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.14.em, fontWeight = FontWeight.SemiBold), color = lime)
+                Text(
+                    artist.name,
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+                val songCount = albums.sumOf { it.songCount }
+                val mins = albums.sumOf { it.duration } / 60
+                Text(
+                    listOfNotNull(
+                        "${albums.size} release${if (albums.size == 1) "" else "s"}",
+                        "$songCount songs".takeIf { songCount > 0 },
+                        (if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min").takeIf { mins > 0 },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
-        item {
-            Loader("artist-${artist.id}", load = { Navidrome.artistAlbums(artist.id) }) { albums ->
-                Column {
-                    var busy by remember { mutableStateOf(false) }
-                    LaunchedEffect(busy) {
-                        if (busy) {
-                            runCatching {
-                                val songs = albums.flatMap { Navidrome.album(it.id).second }
-                                Playback.playSongs(songs, songs.indices.random(), shuffle = true)
-                            }
-                            busy = false
-                        }
-                    }
-                    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        PillButton("Shuffle", onClick = { busy = true }, icon = Icons.Filled.Shuffle, primary = true, modifier = Modifier.fillMaxWidth(), enabled = albums.isNotEmpty())
-                    }
-                    ShelfHeader("Albums")
-                    albums.chunked(cols).forEach { row ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            row.forEach { a ->
-                                Box(Modifier.weight(1f)) {
-                                    CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 1000.dp) {
-                                        nav.push(Screen.AlbumPage(a))
-                                    }
-                                }
-                            }
-                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
+        // Buttons
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Play", onClick = {
+                scope.launch { val songs = d.top.ifEmpty { allSongs() }; if (songs.isNotEmpty()) Playback.playSongs(songs, 0) }
+            }, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.weight(1f), enabled = albums.isNotEmpty())
+            PillButton("Shuffle", onClick = {
+                scope.launch { val songs = allSongs(); if (songs.isNotEmpty()) Playback.playSongs(songs, songs.indices.random(), shuffle = true) }
+            }, icon = Icons.Filled.Shuffle, modifier = Modifier.weight(1f), enabled = albums.isNotEmpty())
+            if (d.top.isNotEmpty()) {
+                val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Surface(
+                    onClick = { Playback.startSongRadio(d.top.first()) },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = lime,
+                    interactionSource = source,
+                    modifier = Modifier.size(48.dp).pressScale(source, 0.9f),
+                ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Sensors, "Start radio from this artist", modifier = Modifier.size(22.dp)) } }
             }
         }
+        // Latest release
+        albums.firstOrNull()?.let { latest ->
+            HeroCard(
+                art = Navidrome.coverUrl(latest.coverArt, 600),
+                label = "LATEST RELEASE",
+                title = latest.name,
+                subtitle = listOfNotNull(latest.year.takeIf { it > 0 }?.toString(), "${latest.songCount} song${if (latest.songCount == 1) "" else "s"}").joinToString(" · "),
+                onOpen = { nav.push(Screen.AlbumPage(latest)) },
+                onPlay = { scope.launch { runCatching { Navidrome.album(latest.id).second }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Playback.playSongs(it, 0) } } },
+            )
+        }
+        // Popular
+        if (d.top.isNotEmpty()) {
+            var more by remember { mutableStateOf(false) }
+            ShelfHeader("Popular")
+            val shown = if (more) d.top else d.top.take(5)
+            shown.forEachIndexed { i, so ->
+                SongRow(so, index = i + 1, playing = current == "nd:${so.id}") { Playback.playSongs(d.top, i) }
+            }
+            if (!more && d.top.size > 5) {
+                Text("Show more", style = MaterialTheme.typography.labelLarge, color = lime, modifier = Modifier.clickable { more = true }.padding(horizontal = 20.dp, vertical = 10.dp))
+            }
+        }
+        val full = albums.drop(1).filter { it.songCount >= 5 }
+        val singles = albums.drop(1).filter { it.songCount in 1..4 }
+        if (full.isNotEmpty()) {
+            ShelfHeader("Albums")
+            TileRow(full) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 156.dp) { nav.push(Screen.AlbumPage(a)) } }
+        }
+        if (singles.isNotEmpty()) {
+            ShelfHeader("Singles and EPs")
+            TileRow(singles) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 132.dp) { nav.push(Screen.AlbumPage(a)) } }
+        }
+        Spacer(Modifier.height(28.dp))
     }
 }
 
@@ -342,6 +409,7 @@ fun GenresScreen() {
 @Composable
 fun PlaylistsScreen() {
     val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
     val cols = gridColumns()
     ScreenScaffold(title = "Playlists") {
         item {
@@ -354,7 +422,12 @@ fun PlaylistsScreen() {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 row.forEach { p ->
                                     Box(Modifier.weight(1f)) {
-                                        CoverTile(Navidrome.coverUrl(p.coverArt, 400), p.name, "${p.songCount} songs", width = 1000.dp) { nav.push(Screen.PlaylistPage(p)) }
+                                        CoverTile(
+                                            Navidrome.coverUrl(p.coverArt, 400), p.name,
+                                            "${p.songCount} songs · ${if (p.duration >= 3600) "${p.duration / 3600} hr ${p.duration % 3600 / 60} min" else "${p.duration / 60} min"}",
+                                            width = 1000.dp,
+                                            onPlay = { scope.launch { runCatching { Navidrome.playlistSongs(p.id) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Playback.playSongs(it, 0) } } },
+                                        ) { nav.push(Screen.PlaylistPage(p)) }
                                     }
                                 }
                                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
@@ -397,10 +470,20 @@ fun AlbumScreen(album: Album) {
 fun PlaylistScreen(playlist: app.homeplay.data.Playlist) {
     val cover = Navidrome.coverUrl(playlist.coverArt, 800)
     ScreenScaffold(title = playlist.name, largeTitle = false) {
-        item { CollectionHeader(cover = cover, title = playlist.name, subtitle = "Playlist", meta = "", onSubtitle = null) }
+        item {
+            val mins = playlist.duration / 60
+            CollectionHeader(
+                cover = cover, title = playlist.name, subtitle = "Playlist",
+                meta = "${playlist.songCount} songs · " + if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min",
+                onSubtitle = null,
+            )
+        }
         item {
             Loader("playlist-${playlist.id}", load = { Navidrome.playlistSongs(playlist.id) }) { songs ->
-                SongListBody(songs, numbered = false, pinKey = "playlist:${playlist.id}")
+                Column {
+                    Featuring(songs)
+                    SongListBody(songs, numbered = false, pinKey = "playlist:${playlist.id}")
+                }
             }
         }
     }
@@ -424,6 +507,37 @@ fun MixScreen(mix: app.homeplay.data.Mixes.Mix) {
     ScreenScaffold(title = mix.title, largeTitle = false) {
         item { CollectionHeader(cover = cover, title = mix.title, subtitle = mix.subtitle, meta = "${mix.songs.size} songs · new mix every day", onSubtitle = null) }
         item { SongListBody(mix.songs, numbered = false) }
+    }
+}
+
+/** "Featuring" line: the artists who appear most, as small round faces. */
+@Composable
+private fun Featuring(songs: List<Song>) {
+    val nav = LocalNav.current
+    val top = songs.filter { it.artist.isNotBlank() }.groupBy { it.artist }.entries.sortedByDescending { it.value.size }
+    if (top.size < 2) return
+    val names = top.take(3).map { it.key }
+    val rest = top.size - names.size
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width((28 + 18 * (top.take(3).size - 1)).dp).height(28.dp)) {
+            top.take(3).forEachIndexed { i, e ->
+                val so = e.value.first()
+                Cover(
+                    Navidrome.coverUrl(so.coverArt, 120),
+                    Modifier.padding(start = (18 * i).dp).size(28.dp).border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+                        .clickable(enabled = so.artistId.isNotEmpty()) { nav.push(Screen.ArtistPage(Artist(so.artistId, so.artist, 0, so.coverArt))) },
+                    shape = CircleShape,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "Featuring " + names.joinToString(", ") + if (rest > 0) " and $rest more" else "",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

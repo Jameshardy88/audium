@@ -620,4 +620,27 @@ class ScreenshotTest {
         LoadCache.put("genre-Electronic", albums)
         shot("music_genre") { app.homeplay.ui.GenreAlbumsScreen("Electronic") }
     }
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun artistPage() {
+        val ar = app.homeplay.data.Artist("ar1", "Daft Punk", 4, "ar1")
+        val al = listOf(
+            app.homeplay.data.Album("a1", "Random Access Memories", "Daft Punk", "ar1", "a1", 13, 2013, "Electronic", 4500),
+            app.homeplay.data.Album("a2", "Discovery", "Daft Punk", "ar1", "a2", 14, 2001, "Electronic", 3600),
+            app.homeplay.data.Album("a3", "Homework", "Daft Punk", "ar1", "a3", 16, 1997, "Electronic", 4400),
+            app.homeplay.data.Album("a4", "Get Lucky", "Daft Punk", "ar1", "a4", 2, 2013, "Electronic", 600),
+        )
+        LoadCache.put("artist-ar1", app.homeplay.ui.ArtistData(al, songs.take(7)))
+        shot("artist_page") { app.homeplay.ui.ArtistScreen(ar) }
+    }
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun playlistPage() {
+        val pl = app.homeplay.data.Playlist("p1", "Driving", 42, "pc1", 9000)
+        LoadCache.put("playlist-p1", songs)
+        shot("playlist_page") { app.homeplay.ui.PlaylistScreen(pl) }
+    }
+
+    @Test fun playlistsGrid() {
+        LoadCache.put("playlists", listOf(app.homeplay.data.Playlist("p1", "Driving", 42, "pc1", 9000), app.homeplay.data.Playlist("p2", "Chill", 30, "pc2", 6000), app.homeplay.data.Playlist("p3", "Gym", 25, "pc3", 5400)))
+        shot("playlists_grid") { app.homeplay.ui.PlaylistsScreen() }
+    }
 }
