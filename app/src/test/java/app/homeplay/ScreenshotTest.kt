@@ -580,4 +580,44 @@ class ScreenshotTest {
         shot("new_episodes") { app.homeplay.ui.NewEpisodesScreen("lib1") }
         app.homeplay.data.Abs.progress = emptyMap()
     }
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun seriesPage() {
+        val ex = listOf(
+            AbsItem("e1", "Leviathan Wakes", "James S. A. Corey", 72000.0, false, "The Expanse #1", "lib1"),
+            AbsItem("e2", "Caliban's War", "James S. A. Corey", 75000.0, false, "The Expanse #2", "lib1"),
+            AbsItem("e3", "Abaddon's Gate", "James S. A. Corey", 70000.0, false, "The Expanse #3", "lib1"),
+            AbsItem("e4", "Cibola Burn", "James S. A. Corey", 74000.0, false, "The Expanse #4", "lib1"),
+            AbsItem("e5", "Nemesis Games", "James S. A. Corey", 68000.0, false, "The Expanse #5", "lib1"),
+        )
+        val se = AbsSeries("s1", "The Expanse", ex)
+        LoadCache.put("series-books-s1", ex)
+        app.homeplay.data.Abs.progress = mapOf("e1" to ServerProgress(72000.0, 1.0, 1, true), "e2" to ServerProgress(30000.0, 0.4, 2, false))
+        shot("series_page") { app.homeplay.ui.SeriesScreen("lib1", se) }
+        app.homeplay.data.Abs.progress = emptyMap()
+    }
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun bookGenre() {
+        val se = AbsSeries("s1", "The Expanse", books)
+        LoadCache.put("series-lib1", listOf(se, AbsSeries("s2", "The Stormlight Archive", listOf(books[1], books[2], books[4])), AbsSeries("s3", "Discworld", listOf(books[5])), AbsSeries("s4", "Dune", listOf(books[2], books[0]))))
+        LoadCache.put("grid-lib1-genres.x-media.metadata.title-false", books)
+        shot("series_list") {
+            androidx.compose.foundation.layout.Column {
+                app.homeplay.ui.BookGridScreen(app.homeplay.ui.Screen.BookGrid("Science Fiction", "lib1", "genres.x", "media.metadata.title", false))
+            }
+        }
+        app.homeplay.data.Abs.progress = emptyMap()
+    }
+
+    @Test fun seriesGrid() {
+        LoadCache.put("series-lib1", listOf(
+            AbsSeries("s1", "The Expanse", listOf(books[3], books[0], books[2])), AbsSeries("s2", "The Stormlight Archive", listOf(books[1], books[2], books[4])),
+            AbsSeries("s3", "Discworld", listOf(books[5])), AbsSeries("s4", "Dune", listOf(books[2], books[0])),
+        ))
+        shot("series_grid") { app.homeplay.ui.SeriesListScreen("lib1") }
+    }
+
+    @Test fun musicGenre() {
+        LoadCache.put("genre-Electronic", albums)
+        shot("music_genre") { app.homeplay.ui.GenreAlbumsScreen("Electronic") }
+    }
 }

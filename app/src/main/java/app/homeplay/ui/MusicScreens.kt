@@ -200,10 +200,14 @@ fun AlbumListScreen(title: String, type: String) {
 fun GenreAlbumsScreen(genre: String) {
     val nav = LocalNav.current
     val cols = gridColumns()
-    ScreenScaffold(title = genre) {
+    ScreenScaffold(title = genre, largeTitle = false) {
         item {
             Loader("genre-$genre", load = { Navidrome.albumsByGenre(genre) }) { albums ->
-                Column { albums.chunked(cols).forEach { row -> AlbumGridRow(row, cols) { nav.push(Screen.AlbumPage(it)) } } }
+                Column {
+                    CollectionBanner(genre, albums.take(3).map { Navidrome.coverUrl(it.coverArt, 400) }, "${albums.size} album${if (albums.size == 1) "" else "s"}")
+                    Spacer(Modifier.height(6.dp))
+                    albums.chunked(cols).forEach { row -> AlbumGridRow(row, cols) { nav.push(Screen.AlbumPage(it)) } }
+                }
             }
         }
     }

@@ -1,3 +1,4 @@
-- New look, part 10: book and author pages.
-- Book pages: a strip with the length, release year and number of chapters; the series as a lime label; a progress card showing how far through you are, time left and the chapter you're on; and round buttons for Download, Finished and Want to Read. Chapters open around the one you're on, with it highlighted and its own progress bar. A new "More by" shelf at the bottom shows the author's other books.
-- Author pages: a big round photo (or initials) over a soft glow, with how many of their books you have, how long they'd take and how many you've finished, plus a Continue button for the one you're part-way through. Books are grouped by series in reading order, with the book number on each cover.
+- New look, part 11: series pages and genre lists.
+- Series pages: the first books' covers fanned out over a soft glow, a "1 of 5 finished" line with a progress bar for each book, and a Continue or Start button. The books run down the page like stops on a line: finished ones get a lime tick, and the one you're on or up next is highlighted.
+- Series list: each series shows its covers stacked and fanned, like books on a table.
+- Genre and book lists (and music genres): a banner at the top with the title, how many there are and how long they'd take, beside their first covers.

@@ -1,5 +1,9 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
@@ -158,12 +162,42 @@ internal fun EpisodeTile(ref: AbsEpisodeRef, showPlay: Boolean) {
 @Composable
 private fun SeriesTile(libraryId: String, s: AbsSeries, width: Dp = 140.dp) {
     val nav = LocalNav.current
-    CoverTile(
-        url = s.books.firstOrNull()?.let { Abs.coverUrl(it.id) },
-        title = s.name,
-        subtitle = if (s.books.isNotEmpty()) if (s.books.size == 1) "1 book" else "${s.books.size} books" else null,
-        width = width,
-    ) { nav.push(Screen.SeriesPage(libraryId, s)) }
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(
+        Modifier.width(width).pressScale(source, 0.96f).clickable(interactionSource = source, indication = null) { nav.push(Screen.SeriesPage(libraryId, s)) },
+    ) {
+        FannedCovers(s.books.take(3).map { Abs.coverUrl(it.id) }, Modifier.fillMaxWidth().aspectRatio(1f))
+        Spacer(Modifier.height(8.dp))
+        Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (s.books.isNotEmpty()) Text(if (s.books.size == 1) "1 book" else "${s.books.size} books", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Up to three covers stacked and fanned, like books on a table. */
+@Composable
+internal fun FannedCovers(urls: List<String?>, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val size = maxWidth * 0.74f
+        val n = urls.size.coerceAtLeast(1)
+        val shown = if (urls.isEmpty()) listOf(null) else urls
+        // Back to front: last cover furthest back.
+        shown.indices.reversed().forEach { i ->
+            val step = if (n == 1) 0f else (i - (n - 1) / 2f)
+            Cover(
+                shown[i],
+                Modifier.size(size)
+                    .graphicsLayer {
+                        rotationZ = step * 7f
+                        translationX = step * (this@BoxWithConstraints.maxWidth.toPx() * 0.12f)
+                        translationY = kotlin.math.abs(step) * 6.dp.toPx()
+                        scaleX = 1f - kotlin.math.abs(step) * 0.06f
+                        scaleY = 1f - kotlin.math.abs(step) * 0.06f
+                    },
+                corner = 12.dp,
+                elevation = if (i == 0) 14.dp else 6.dp,
+            )
+        }
+    }
 }
 
 @Composable
@@ -356,7 +390,12 @@ fun BookGridScreen(s: Screen.BookGrid) {
     val cols = gridColumns()
     var sort by rememberSaveable { mutableStateOf(s.sort) }
     var desc by rememberSaveable { mutableStateOf(s.desc) }
-    ScreenScaffold(title = s.title) {
+    ScreenScaffold(title = s.title, largeTitle = false) {
+        item {
+            Loader("grid-${s.libraryId}-${s.filter}-${s.sort}-${s.desc}", load = { Abs.items(s.libraryId, s.filter, s.sort, s.desc) }, error = { _, _ -> }, loading = { CollectionBanner(s.title, emptyList(), null) }) { first ->
+                CollectionBanner(s.title, first.take(3).map { Abs.coverUrl(it.id) }, "${first.size} ${if (first.size == 1) "book" else "books"} · ${fmtLong(first.sumOf { it.duration })}")
+            }
+        }
         item {
             ChipRow {
                 items(bookSorts) { (key, label) ->
@@ -371,6 +410,33 @@ fun BookGridScreen(s: Screen.BookGrid) {
                 if (list.isEmpty()) Message("Nothing here yet.")
                 else Column { list.chunked(cols).forEach { row -> BookGridRow(row, cols) } }
             }
+        }
+    }
+}
+
+/** The top of a genre or collection page: big title, a count, and its first covers fanned out beside a glow. */
+@Composable
+internal fun CollectionBanner(title: String, covers: List<String?>, sub: String?) {
+    val lime = MaterialTheme.colorScheme.primary
+    val colors = rememberArtPalette(covers.firstOrNull())
+    Box(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 56.dp, bottom = 8.dp).fillMaxWidth().height(190.dp).clip(RoundedCornerShape(28.dp))
+            .background(Brush.linearGradient(listOf((colors?.getOrNull(0) ?: LimeDeep).copy(alpha = 0.55f), MaterialTheme.colorScheme.surfaceContainer)))
+            .background(Brush.radialGradient(listOf(lime.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 600f), radius = 600f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(28.dp)),
+    ) {
+        if (covers.isNotEmpty()) {
+            FannedCovers(covers, Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(176.dp).graphicsLayer { rotationZ = 4f })
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(20.dp).fillMaxWidth(0.58f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
+                color = Paper,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = Lime, maxLines = 1)
         }
     }
 }
@@ -404,65 +470,124 @@ fun SeriesListScreen(libraryId: String) {
 
 @Composable
 fun SeriesScreen(libraryId: String, series: AbsSeries) {
-    ScreenScaffold(title = series.name) {
+    ScreenScaffold(title = series.name, largeTitle = false) {
         item {
             Loader("series-books-${series.id}", load = { Abs.seriesBooks(libraryId, series.id) }) { books ->
+                val ctx = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val lime = MaterialTheme.colorScheme.primary
+                val colors = rememberArtPalette(books.firstOrNull()?.let { Abs.coverUrl(it.id) })
+                val finished = books.count { Abs.progress[it.id]?.isFinished == true }
                 Column {
-                    Text(
-                        "${books.size} ${if (books.size == 1) "book" else "books"} · ${fmtLong(books.sumOf { it.duration })}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
+                    Box(Modifier.fillMaxWidth()) {
+                        AuroraBackground(colors ?: listOf(LimeDeep, Ink, Color(0xFF1C1D22), LimeDeep), playing = false, modifier = Modifier.matchParentSize())
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            FannedCovers(books.take(3).map { Abs.coverUrl(it.id) }, Modifier.fillMaxWidth(0.72f).aspectRatio(1.05f))
+                            Spacer(Modifier.height(10.dp))
+                            Text("SERIES", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.14.em, fontWeight = FontWeight.SemiBold), color = lime)
+                            Text(
+                                series.name,
+                                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                            )
+                            books.firstOrNull()?.author?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, style = MaterialTheme.typography.titleMedium, color = lime)
+                            }
+                        }
+                    }
+                    // Series progress
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp).fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("$finished of ${books.size}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = if (finished > 0) lime else MaterialTheme.colorScheme.onSurface)
+                            Spacer(Modifier.width(8.dp))
+                            Text("finished · ${fmtLong(books.sumOf { it.duration })} in all", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
+                        }
+                        Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            books.forEach { b ->
+                                val p = Abs.progress[b.id]
+                                val f = when { p?.isFinished == true -> 1f; else -> (p?.progress ?: 0.0).toFloat() }
+                                Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(lime.copy(alpha = 0.16f))) {
+                                    Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(6.dp).clip(CircleShape).background(lime))
+                                }
+                            }
+                        }
+                    }
                     val next = books.firstOrNull { Abs.progress[it.id]?.isFinished != true }
                     if (next != null) {
-                        val ctx = LocalContext.current
-                        val scope = rememberCoroutineScope()
                         val started = (Abs.progress[next.id]?.progress ?: 0.0) > 0
                         PillButton(
-                            if (started) "Continue: ${next.title}" else "Start: ${next.title}",
+                            if (started) "Continue: ${next.title}" else if (finished == 0) "Start the series" else "Next: ${next.title}",
                             onClick = { scope.resume(ctx, next.id) },
                             icon = Icons.Filled.PlayArrow,
                             primary = true,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(54.dp),
                         )
                     }
-                    books.forEachIndexed { i, b -> BookListRow(b, number = b.series.substringAfterLast('#', "").trim().ifEmpty { "${i + 1}" }) }
+                    Spacer(Modifier.height(14.dp))
+                    books.forEachIndexed { i, b ->
+                        BookListRow(b, number = b.series.substringAfterLast('#', "").trim().ifEmpty { "${i + 1}" }, first = i == 0, last = i == books.lastIndex, isNext = b.id == next?.id)
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
             }
         }
     }
 }
 
+/** One book in a series: a numbered stop on a line running down the page. */
 @Composable
-private fun BookListRow(b: AbsItem, number: String?) {
+private fun BookListRow(b: AbsItem, number: String?, first: Boolean = false, last: Boolean = false, isNext: Boolean = false) {
     val nav = LocalNav.current
     val p = Abs.progress[b.id]
+    val lime = MaterialTheme.colorScheme.primary
+    val done = p?.isFinished == true
+    val going = p != null && !done && p.progress > 0.005
     Row(
-        Modifier.fillMaxWidth().clickable { nav.push(Screen.BookPage(b)) }.padding(horizontal = 20.dp, vertical = 10.dp),
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(20.dp))
+            .background(if (isNext) lime.copy(alpha = 0.08f) else Color.Transparent)
+            .clickable { nav.push(Screen.BookPage(b)) }.padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (number != null) {
-            Text(number, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(34.dp))
+        // The line and the stop
+        Box(Modifier.width(40.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            val line = MaterialTheme.colorScheme.outlineVariant
+            Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.width(2.dp).weight(1f).background(if (first) Color.Transparent else line))
+                Box(Modifier.width(2.dp).weight(1f).background(if (last) Color.Transparent else line))
+            }
+            Box(
+                Modifier.size(30.dp).clip(CircleShape)
+                    .background(if (done) lime else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .border(if (going || isNext) 2.dp else 0.dp, if (going || isNext) lime else Color.Transparent, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (done) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                else Text(number ?: "", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = if (going || isNext) lime else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
         }
-        Cover(Abs.coverUrl(b.id), Modifier.size(64.dp), corner = 8.dp, elevation = 4.dp)
+        Spacer(Modifier.width(10.dp))
+        Cover(Abs.coverUrl(b.id), Modifier.padding(vertical = 10.dp).size(68.dp), corner = 12.dp, elevation = 6.dp)
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(b.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            if (isNext) Text(if (going) "LISTENING NOW" else "UP NEXT", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.Bold), color = lime)
+            Text(b.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (done) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurface)
             Text(
                 when {
-                    p?.isFinished == true -> "Finished"
-                    p != null && p.progress > 0.005 -> "${fmtLong(b.duration * (1 - p.progress))} left"
+                    done -> "Finished"
+                    going -> "${fmtLong(b.duration * (1 - p!!.progress))} left"
                     else -> fmtLong(b.duration)
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (done) lime else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (p != null && !p.isFinished && p.progress > 0.005) {
-                ThinProgress(p.progress.toFloat(), Modifier.padding(top = 6.dp).fillMaxWidth(0.7f))
+            if (going) {
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.7f).height(4.dp).clip(CircleShape).background(lime.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxWidth(p!!.progress.toFloat().coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(lime))
+                }
             }
         }
-        if (p?.isFinished == true) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
     }
 }
 
