@@ -154,6 +154,7 @@ internal fun MusicHomeBody(d: MusicHomeData) {
         Loader(cacheKey = "daily-mixes", load = { app.homeplay.data.Mixes.daily(ctx) }, error = { _, _ -> }, loading = {}) { mixes ->
             MixCards(mixes)
         }
+        DiscoverCard()
         AlbumShelf("Recently Played", d.recent.drop(1)) { nav.push(Screen.AlbumList("Recently Played", "recent")) }
         AlbumShelf("Recently Added", d.newest, wide = true) { nav.push(Screen.AlbumList("Recently Added", "newest")) }
         if (d.playlists.isNotEmpty()) {

@@ -794,4 +794,28 @@ class ScreenshotTest {
     @Test fun backgroundCard() = shot("background_card") {
         androidx.compose.foundation.layout.Column { androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(40.dp)); app.homeplay.ui.BackgroundCard(preview = true) }
     }
+    @Test @Config(qualifiers = "w400dp-h1100dp-night-xxhdpi") fun discover() {
+        val now = System.currentTimeMillis()
+        fun t(a: String, title: String, seed: String, st: app.homeplay.data.Discover.State, n: Int, keep: String = "") =
+            app.homeplay.data.Discover.Trial(a, n, n, title, "http://127.0.0.1:9/cover/c$n", seed, now, st, "s$n", 0, keep)
+
+        val d = app.homeplay.data.Discover.Data(
+            trials = listOf(
+                t("Justice", "D.A.N.C.E.", "Daft Punk", app.homeplay.data.Discover.State.READY, 1),
+                t("Phoenix", "Lisztomania", "Tame Impala", app.homeplay.data.Discover.State.READY, 2),
+                t("Khruangbin", "Time (You and I)", "Tame Impala", app.homeplay.data.Discover.State.READY, 3),
+                t("MGMT", "Electric Feel", "Daft Punk", app.homeplay.data.Discover.State.KEEPING, 4, "Oracular Spectacular"),
+                t("Cassius", "Feeling for You", "Daft Punk", app.homeplay.data.Discover.State.FETCHING, 5),
+                t("Parcels", "Tieduprightnow", "Daft Punk", app.homeplay.data.Discover.State.FETCHING, 6),
+            ),
+            kept = 4,
+        )
+        app.homeplay.data.Discover.data.value = d
+        shot("discover") {
+            androidx.compose.foundation.layout.Column {
+                app.homeplay.ui.DiscoverCard(preview = true)
+                app.homeplay.ui.DiscoverScreen(preview = d)
+            }
+        }
+    }
 }

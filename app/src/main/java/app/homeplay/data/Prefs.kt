@@ -108,6 +108,38 @@ object Prefs {
         get() = bool("pinOnMobile", false)
         set(v) = putBool("pinOnMobile", v)
 
+    // ---------- Lidarr and Discover
+    var lidarrUrl: String
+        get() = str("lidarrUrl")
+        set(v) = put("lidarrUrl", normalizeUrl(v))
+    var lidarrKey: String
+        get() = str("lidarrKey")
+        set(v) = put("lidarrKey", v.trim())
+    val lidarrConfigured get() = lidarrUrl.isNotEmpty() && lidarrKey.isNotEmpty()
+    /** Lidarr folders: where trial songs go, and the main music library. */
+    var discoverRoot: String
+        get() = str("discoverRoot")
+        set(v) = put("discoverRoot", v)
+    var mainRoot: String
+        get() = str("mainRoot")
+        set(v) = put("mainRoot", v)
+    /** Navidrome libraries (music folder ids): the main one, and the trial one kept out of everything else. */
+    var ndMainFolder: String
+        get() = str("ndMainFolder")
+        set(v) = put("ndMainFolder", v)
+    var ndDiscoverFolder: String
+        get() = str("ndDiscoverFolder")
+        set(v) = put("ndDiscoverFolder", v)
+    /** How many trial songs to keep waiting. More are fetched when fewer than [discoverLow] are left. */
+    var discoverTarget: Int
+        get() = sp.getInt("discoverTarget", 15)
+        set(v) = sp.edit().putInt("discoverTarget", v).apply()
+    val discoverLow get() = (discoverTarget * 2 / 3).coerceAtLeast(1)
+    var discoverState: String
+        get() = str("discoverState")
+        set(v) = put("discoverState", v)
+    val discoverReady get() = lidarrConfigured && ndConfigured && discoverRoot.isNotEmpty() && mainRoot.isNotEmpty() && discoverRoot != mainRoot
+
     /** The "keep playing in the background" card on Home was dismissed, or its Tailscale step done. */
     var batteryCardDone: Boolean
         get() = bool("batteryCardDone", false)

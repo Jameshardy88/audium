@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +93,13 @@ private val sections = listOf(
     },
     Section("appearance", "Appearance", Icons.Filled.Palette) { Appearance.labels[Appearance.mode.coerceIn(0, 2)] },
     Section("playback", "Playback", Icons.Filled.PlayCircle) { "Rewind, shuffle, lyrics" },
+    Section("discover", "Discover", Icons.Filled.Explore) {
+        when {
+            !Prefs.lidarrConfigured -> "Needs Lidarr, in Servers"
+            !Prefs.discoverReady -> "Choose folders to finish"
+            else -> "${Prefs.discoverTarget} trial songs at a time"
+        }
+    },
     Section("sound", "Sound", Icons.Filled.GraphicEq) { "Equaliser" + if (AudioFx.enabled) " on" else "" + ", voice boost, volume" },
     Section("sleep", "Sleep timer", Icons.Filled.Bedtime) { if (Prefs.bedtimeTimer) "Starts at night (${Prefs.bedtimeMinutes} min)" else "Fade out, shake for more" },
     Section("car", "Car and headphones", Icons.Filled.DirectionsCar) { if (Prefs.autoResume) "Carries on when reconnected" else "Android Auto, reconnecting" },
@@ -148,6 +156,7 @@ fun SettingsPageScreen(id: String) {
                 "servers" -> ServersPage()
                 "appearance" -> AppearancePage()
                 "playback" -> PlaybackPage()
+                "discover" -> DiscoverSettingsPage()
                 "sound" -> SoundPage()
                 "sleep" -> SleepPage()
                 "car" -> CarPage()
@@ -210,6 +219,27 @@ private fun ServersPage() {
                 scope.launch { nStatus = try { Navidrome.test(); "Connected ✓" } catch (e: Exception) { "Couldn't connect: ${e.message}" } }
             },
         )
+        var lUrl by remember { mutableStateOf(Prefs.lidarrUrl) }
+        var lKey by remember { mutableStateOf(Prefs.lidarrKey) }
+        var lStatus by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            if (Prefs.lidarrConfigured && lStatus.isEmpty()) { lStatus = "Checking…"; lStatus = try { app.homeplay.data.Lidarr.test(); "Connected ✓" } catch (e: Exception) { "Couldn't connect: ${e.message}" } }
+        }
+        ServerGroup(
+            title = "LIDARR · DISCOVER (OPTIONAL)",
+            name = "Lidarr", what = "Fetches trial songs for Discover", icon = Icons.Filled.Explore,
+            url = lUrl, onUrl = { lUrl = it }, urlHint = "http://my-nas:8686",
+            user = "", onUser = {}, showUser = false,
+            pass = lKey, onPass = { lKey = it }, passLabel = "API key",
+            status = lStatus,
+            onSave = {
+                Prefs.lidarrUrl = lUrl; Prefs.lidarrKey = lKey
+                lUrl = Prefs.lidarrUrl
+                lStatus = "Checking…"
+                scope.launch { lStatus = try { app.homeplay.data.Lidarr.test(); "Connected ✓" } catch (e: Exception) { "Couldn't connect: ${e.message}" } }
+            },
+        )
+        GroupFooter("The API key is on Lidarr's website, under Settings, then General.")
     }
 }
 
@@ -660,6 +690,8 @@ private fun ServerGroup(
     pass: String, onPass: (String) -> Unit,
     status: String,
     onSave: () -> Unit,
+    passLabel: String = "Password",
+    showUser: Boolean = true,
 ) {
     val lime = MaterialTheme.colorScheme.primary
     GroupTitle(title)
@@ -703,9 +735,11 @@ private fun ServerGroup(
     Group {
         GroupField("Server address", url, onUrl, urlHint, keyboard = KeyboardType.Uri)
         HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        GroupField("Username", user, onUser)
-        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        GroupField("Password", pass, onPass, password = true, keyboard = KeyboardType.Password)
+        if (showUser) {
+            GroupField("Username", user, onUser)
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        GroupField(passLabel, pass, onPass, password = true, keyboard = KeyboardType.Password)
     }
     Spacer(Modifier.height(10.dp))
     PillButton("Save and Test", onClick = onSave, primary = true, icon = Icons.Filled.Sync, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))

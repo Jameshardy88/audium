@@ -247,6 +247,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.PodcastSetup -> app.homeplay.ui.PodcastSetupScreen()
         Screen.Home -> app.homeplay.ui.HomeScreen()
         Screen.ReportProblem -> app.homeplay.ui.ReportProblemScreen()
+        Screen.Discover -> app.homeplay.ui.DiscoverScreen()
         Screen.Downloads -> app.homeplay.ui.DownloadsScreen()
         is Screen.Stats -> app.homeplay.ui.StatsScreen(screen.section)
         Screen.SearchAll -> app.homeplay.ui.SearchAllScreen()

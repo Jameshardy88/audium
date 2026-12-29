@@ -14,6 +14,7 @@ class HomeplayApp : Application(), ImageLoaderFactory {
         app.homeplay.data.EventLog.watchCrashes()
         app.homeplay.data.PinnedMusic.syncSoon(this)
         runCatching { app.homeplay.data.OvernightDownloads.schedule(this) }
+        runCatching { app.homeplay.data.Discover.schedule(this) }
     }
 
     /** Cover art goes through the same connection (and Audiobookshelf login) as everything else. */

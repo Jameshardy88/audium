@@ -1,5 +1,6 @@
-- Fewer drop-outs: Audium now keeps up to 5 minutes of audio ready instead of about 50 seconds, so short losses of signal are never heard.
-- Reconnects by itself: if the connection to your NAS drops, books, podcasts and music now carry on from the same spot as soon as it comes back, trying for up to about 10 minutes. Before, only radio did this.
-- Long books save ahead from where you are, so a dead zone partway through a long chapter no longer stops playback.
-- Keep playing in the background: a one-off card on Home asks to switch off battery saving for Audium, then shows you where to do the same for Tailscale. You can also find both in Settings, then Playback.
-- Report a problem: Settings, then About. Audium keeps a short diary of stalls, lost connections, reconnects, pauses and crashes. It stays on your phone, with server addresses and passwords removed. Tap Share to send it.
+- New: Discover. Trial songs from artists you don't have yet, picked from the music you love and play most.
+- Lidarr fetches each trial song (a single, or a short EP, never a whole album) into a separate folder on your NAS, so trials stay out of your collection.
+- Keep fetches the whole album the song is from into your main library and deletes the trial. If a song was never on an album, Audium asks whether to keep it as a single or remove it.
+- Remove deletes it and tells Lidarr never to add that artist again. Not for me does the same, and suggests fewer artists in that direction.
+- Audium keeps 15 trial songs waiting and only fetches more when fewer than 10 are left. Songs you play all the way through twice without deciding are swapped out.
+- Find it on the Music tab. To set it up: add Lidarr in Settings, then Servers, then choose the folders in Settings, then Discover.

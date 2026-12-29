@@ -22,8 +22,15 @@ object Navidrome {
         return "u=${enc(Prefs.ndUser)}&t=${md5(Prefs.ndPass + salt)}&s=$salt&v=1.16.1&c=Audium&f=json"
     }
 
-    private fun url(method: String, params: String = "") =
-        "${base()}/rest/$method?${auth()}" + if (params.isEmpty()) "" else "&$params"
+    /** Calls that list music take a library, so Discover's trial songs stay out of everything else. */
+    private val libraryCalls = setOf("getAlbumList2", "getRandomSongs", "search3", "getArtists", "getStarred2", "getSongsByGenre")
+
+    private fun url(method: String, params: String = ""): String {
+        val lib = Prefs.ndMainFolder
+        val p = if (lib.isNotEmpty() && method in libraryCalls && !params.contains("musicFolderId="))
+            (if (params.isEmpty()) "" else "$params&") + "musicFolderId=$lib" else params
+        return "${base()}/rest/$method?${auth()}" + if (p.isEmpty()) "" else "&$p"
+    }
 
     /** Quick check that Navidrome answers and accepts the login. */
     fun pingBlocking(client: okhttp3.OkHttpClient) { call("ping", "", client) }
@@ -78,6 +85,44 @@ object Navidrome {
     }
 
     suspend fun test() = withContext(Dispatchers.IO) { call("ping"); Unit }
+
+    /** Navidrome's libraries (music folders). Recent versions can have several. */
+    suspend fun musicFolders(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        call("getMusicFolders").optJSONObject("musicFolders")?.optJSONArray("musicFolder")?.objects()
+            ?.map { it.str("id") to it.str("name") } ?: emptyList()
+    }
+
+    /** Artists similar to this one that aren't in your library (from Last.fm, through Navidrome). */
+    fun similarAbsentBlocking(artistId: String, count: Int = 20): List<String> = runCatching {
+        call("getArtistInfo2", "id=${enc(artistId)}&count=$count&includeNotPresent=true")
+            .optJSONObject("artistInfo2")?.optJSONArray("similarArtist")?.objects()
+            ?.filter { it.str("id").isEmpty() || it.str("id").startsWith("-") }
+            ?.map { it.str("name") }?.filter { it.isNotBlank() }
+    }.getOrNull() ?: emptyList()
+
+    /** Songs in one library matching a search, for finding trial songs once they've arrived. */
+    fun searchSongsInBlocking(query: String, folderId: String): List<Song> = runCatching {
+        val folder = if (folderId.isNotEmpty()) "&musicFolderId=$folderId" else ""
+        call("search3", "query=${enc(query)}&songCount=40&albumCount=0&artistCount=0$folder")
+            .optJSONObject("searchResult3")?.optJSONArray("song")?.objects()?.map(::parseSong)
+    }.getOrNull() ?: emptyList()
+
+    /** Asks Navidrome to look for new files now (needs an admin login; ignored otherwise). */
+    fun startScanBlocking() { runCatching { call("startScan") } }
+
+    fun albumsBlocking(type: String, size: Int) = runCatching {
+        call("getAlbumList2", "type=$type&size=$size").optJSONObject("albumList2")?.optJSONArray("album")?.objects()?.map(::parseAlbum)
+    }.getOrNull() ?: emptyList()
+
+    fun lovedBlocking() = runCatching {
+        call("getStarred2").optJSONObject("starred2")?.optJSONArray("song")?.objects()?.map(::parseSong)
+    }.getOrNull() ?: emptyList()
+
+    fun artistNamesBlocking() = runCatching {
+        call("getArtists", "musicFolderId=${Prefs.ndMainFolder}".takeIf { Prefs.ndMainFolder.isNotEmpty() } ?: "")
+            .optJSONObject("artists")?.optJSONArray("index")?.objects()
+            ?.flatMap { idx -> idx.optJSONArray("artist")?.objects() ?: emptyList() }?.map { it.str("name") }
+    }.getOrNull() ?: emptyList()
 
     /** type: newest, alphabeticalByName, frequent, recent, random, starred */
     suspend fun albums(type: String, size: Int = 500): List<Album> = withContext(Dispatchers.IO) {
