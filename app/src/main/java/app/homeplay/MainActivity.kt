@@ -235,6 +235,7 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
         }
 
         app.homeplay.ui.TravelOverlay()
+        app.homeplay.ui.QuickMenuHost()
     }
 }
 

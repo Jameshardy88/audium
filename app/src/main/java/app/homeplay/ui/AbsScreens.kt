@@ -1,5 +1,6 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -137,6 +138,7 @@ fun BookTile(item: AbsItem, width: Dp = 140.dp, showPlay: Boolean = false) {
         width = width,
         progress = p?.takeIf { !it.isFinished }?.progress?.toFloat(),
         onPlay = if (showPlay) { { scope.resume(ctx, item.id) } } else null,
+        menu = if (item.isPodcast) null else { { bookMenu(item) } },
     ) { nav.push(if (item.isPodcast) Screen.PodcastPage(item) else Screen.BookPage(item)) }
 }
 
@@ -158,6 +160,7 @@ internal fun EpisodeTile(ref: AbsEpisodeRef, showPlay: Boolean) {
         width = 150.dp,
         progress = p?.takeIf { !it.isFinished }?.progress?.toFloat(),
         onPlay = if (showPlay) { { scope.resume(ctx, ref.item.id, ref.episode.id) } } else null,
+        menu = { episodeMenu(ref, it) },
     ) { nav.push(Screen.PodcastPage(ref.item)) }
 }
 
@@ -333,6 +336,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
                     playLabel = "Resume",
                     onOpen = { nav.push(Screen.BookPage(current)) },
                     onPlay = { scope.resume(ctx, current.id) },
+                    menu = { bookMenu(current) },
                 )
             }
             d.shelves.forEachIndexed { i, shelf ->
@@ -392,11 +396,19 @@ fun BookGridScreen(s: Screen.BookGrid) {
     val cols = gridColumns()
     var sort by rememberSaveable { mutableStateOf(s.sort) }
     var desc by rememberSaveable { mutableStateOf(s.desc) }
-    ScreenScaffold(title = s.title, largeTitle = false) {
+    val list = rememberLazyListState()
+    val refresh = remember { PageRefresh() }
+    val books = rememberLoaded("grid-${s.libraryId}-${s.filter}-$sort-$desc", refresh) { Abs.items(s.libraryId, s.filter, sort, desc) }
+    val all = (books.state as? Load.Ok)?.value
+    ScreenScaffold(title = s.title, largeTitle = false, state = list, refresh = refresh, overlay = {
+        // Letters only make sense when the list is in order of something with letters.
+        if (all != null && (sort == "media.metadata.title" || sort == "media.metadata.authorName")) {
+            LetterStrip(remember(all) { all.map { if (sort == "media.metadata.title") it.title else it.author } }, list) { 2 + it / cols }
+        }
+    }) {
         item {
-            Loader("grid-${s.libraryId}-${s.filter}-${s.sort}-${s.desc}", load = { Abs.items(s.libraryId, s.filter, s.sort, s.desc) }, error = { _, _ -> }, loading = { CollectionBanner(s.title, emptyList(), null) }) { first ->
-                CollectionBanner(s.title, first.take(3).map { Abs.coverUrl(it.id) }, "${first.size} ${if (first.size == 1) "book" else "books"} · ${fmtLong(first.sumOf { it.duration })}")
-            }
+            if (all == null) CollectionBanner(s.title, emptyList(), null)
+            else CollectionBanner(s.title, all.take(3).map { Abs.coverUrl(it.id) }, "${all.size} ${if (all.size == 1) "book" else "books"} · ${fmtLong(all.sumOf { it.duration })}")
         }
         item {
             ChipRow {
@@ -407,11 +419,9 @@ fun BookGridScreen(s: Screen.BookGrid) {
                 }
             }
         }
-        item {
-            Loader("grid-${s.libraryId}-${s.filter}-$sort-$desc", skeleton = Skeleton.GRID, load = { Abs.items(s.libraryId, s.filter, sort, desc) }) { list ->
-                if (list.isEmpty()) Message("Nothing here yet.")
-                else Column { list.chunked(cols).forEach { row -> BookGridRow(row, cols) } }
-            }
+        loaded(books, Skeleton.GRID) { found ->
+            if (found.isEmpty()) item { Message("Nothing here yet.") }
+            else items(found.chunked(cols)) { row -> BookGridRow(row, cols) }
         }
     }
 }
@@ -607,29 +617,31 @@ private fun ThinProgress(fraction: Float, modifier: Modifier = Modifier) {
 @Composable
 fun AuthorListScreen(libraryId: String) {
     val nav = LocalNav.current
-    ScreenScaffold(title = "Authors") {
-        item {
-            Loader("authors-$libraryId", skeleton = Skeleton.GRID, load = { Abs.authors(libraryId) }) { list ->
-                Column {
-                    list.forEach { a ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { nav.push(Screen.AuthorPage(libraryId, a)) }.padding(horizontal = 20.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+    val list = rememberLazyListState()
+    val refresh = remember { PageRefresh() }
+    val authors = rememberLoaded("authors-$libraryId", refresh) { Abs.authors(libraryId) }
+    ScreenScaffold(title = "Authors", state = list, refresh = refresh, overlay = {
+        val all = (authors.state as? Load.Ok)?.value
+        if (all != null) LetterStrip(remember(all) { all.map { it.name } }, list) { 1 + it }
+    }) {
+        loaded(authors, Skeleton.ROWS) { all ->
+            items(all) { a ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.push(Screen.AuthorPage(libraryId, a)) }.padding(horizontal = 20.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(56.dp)) {
                             Box(contentAlignment = Alignment.Center) {
-                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(56.dp)) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(a.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                                Cover(Abs.authorImageUrl(a.id), Modifier.size(56.dp), shape = CircleShape)
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(a.name, style = MaterialTheme.typography.titleSmall)
-                                Text(if (a.numBooks == 1) "1 book" else "${a.numBooks} books", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(a.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                             }
                         }
+                        Cover(Abs.authorImageUrl(a.id), Modifier.size(56.dp), shape = CircleShape)
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, style = MaterialTheme.typography.titleSmall)
+                        Text(if (a.numBooks == 1) "1 book" else "${a.numBooks} books", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1076,6 +1088,7 @@ private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
                     playLabel = if (frac > 0.005f) "Resume" else "Play",
                     onOpen = { nav.push(Screen.PodcastPage(heroEp.item)) },
                     onPlay = { scope.resume(ctx, heroEp.item.id, heroEp.episode.id) },
+                    menu = { episodeMenu(heroEp, it) },
                 )
             }
             val newOnes = unplayed(d.fresh).filter { e -> e.episode.id != heroEp?.episode?.id && d.shelves.none { it.id == "continue-listening" && it.episodes.any { x -> x.episode.id == e.episode.id } } }

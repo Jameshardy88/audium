@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,12 +46,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,10 +100,63 @@ object LoadCache {
     fun clear() = synchronized(map) { map.clear() }
 }
 
+/** Lets a page's pull-down refresh reach everything on it that loads. */
+@androidx.compose.runtime.Stable
+class PageRefresh {
+    var tick by mutableIntStateOf(0)
+        private set
+    var refreshing by mutableStateOf(false)
+    /** How many things on the page can be refreshed. With none, pulling down does nothing. */
+    var loaders by mutableIntStateOf(0)
+    private var busy = 0
+
+    fun start() { refreshing = true; busy = 0; tick++ }
+    fun began() { busy++ }
+    fun ended() { busy--; if (busy <= 0) refreshing = false }
+}
+
+val LocalPageRefresh = androidx.compose.runtime.compositionLocalOf<PageRefresh?> { null }
+
+class Loaded<T>(val state: Load<T>, val retry: () -> Unit)
+
 /**
- * Loads data in the background. Shows what was loaded last time straight away (if any),
+ * Loads data in the background. Gives what was loaded last time straight away (if any),
  * then quietly refreshes it.
  */
+@Composable
+fun <T> rememberLoaded(cacheKey: String, refresh: PageRefresh? = LocalPageRefresh.current, load: suspend () -> T): Loaded<T> {
+    var attempt by remember { mutableIntStateOf(0) }
+    val ctx = LocalContext.current
+    if (refresh != null) androidx.compose.runtime.DisposableEffect(refresh) {
+        refresh.loaders++
+        onDispose { refresh.loaders-- }
+    }
+    val state by produceState<Load<T>>(
+        @Suppress("UNCHECKED_CAST")
+        if (LoadCache.has(cacheKey)) Load.Ok(LoadCache.get(cacheKey) as T) else Load.Loading,
+        cacheKey, attempt, refresh?.tick ?: 0,
+    ) {
+        val hadCache = value is Load.Ok
+        val asked = refresh?.refreshing == true
+        if (asked) refresh?.began()
+        try {
+            val v = load()
+            LoadCache.put(cacheKey, v)
+            value = Load.Ok(v)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!hadCache) value = Load.Err(e.message ?: e.javaClass.simpleName)
+            // Someone pulled down for this, so say that it didn't work rather than quietly showing the old list.
+            else if (asked) android.widget.Toast.makeText(ctx, "Couldn't refresh. " + friendlyError(e.message ?: ""), android.widget.Toast.LENGTH_SHORT).show()
+        } finally {
+            if (asked) refresh?.ended()
+        }
+    }
+    return Loaded(state) { attempt++ }
+}
+
+/** Shows [content] once loaded, and a placeholder or a "couldn't load" panel until then. */
 @Composable
 fun <T> Loader(
     cacheKey: String,
@@ -110,27 +166,12 @@ fun <T> Loader(
     loading: @Composable () -> Unit = { SkeletonPage(skeleton) },
     content: @Composable (T) -> Unit,
 ) {
-    var attempt by remember { mutableIntStateOf(0) }
-    val state by produceState<Load<T>>(
-        @Suppress("UNCHECKED_CAST")
-        if (LoadCache.has(cacheKey)) Load.Ok(LoadCache.get(cacheKey) as T) else Load.Loading,
-        cacheKey, attempt,
-    ) {
-        val hadCache = value is Load.Ok
-        try {
-            val v = load()
-            LoadCache.put(cacheKey, v)
-            value = Load.Ok(v)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!hadCache) value = Load.Err(e.message ?: e.javaClass.simpleName)
-        }
-    }
+    val loaded = rememberLoaded(cacheKey, load = load)
+    val state = loaded.state
     val shownStraightAway = remember { state is Load.Ok }
     when (val s = state) {
         is Load.Loading -> loading()
-        is Load.Err -> if (error != null) error(s.message) { attempt++ } else ErrorState(s.message) { attempt++ }
+        is Load.Err -> if (error != null) error(s.message, loaded.retry) else ErrorState(s.message, loaded.retry)
         is Load.Ok -> {
             // The first time, the real thing fades in over the placeholder shapes. After that it's instant.
             val wasLoading = remember { !shownStraightAway }
@@ -138,6 +179,15 @@ fun <T> Loader(
             if (wasLoading) androidx.compose.runtime.LaunchedEffect(Unit) { fade.animateTo(1f, androidx.compose.animation.core.tween(260)) }
             Column(Modifier.graphicsLayer { alpha = fade.value }) { content(s.value) }
         }
+    }
+}
+
+/** The same, for long lists that are built row by row as you scroll. */
+fun <T> LazyListScope.loaded(l: Loaded<T>, skeleton: Skeleton, content: LazyListScope.(T) -> Unit) {
+    when (val s = l.state) {
+        is Load.Loading -> item(key = "__loading") { SkeletonPage(skeleton) }
+        is Load.Err -> item(key = "__error") { ErrorState(s.message, l.retry) }
+        is Load.Ok -> content(s.value)
     }
 }
 
@@ -234,12 +284,15 @@ fun Message(
  * A page with a big bold title that shrinks into a slim bar as you scroll (like iOS),
  * plus a back button when there is somewhere to go back to.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ScreenScaffold(
     title: String,
     largeTitle: Boolean = true,
     state: LazyListState = rememberLazyListState(),
+    refresh: PageRefresh = remember { PageRefresh() },
     actions: @Composable RowScope.() -> Unit = {},
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val nav = LocalNav.current
@@ -253,8 +306,13 @@ fun ScreenScaffold(
     val bg = MaterialTheme.colorScheme.background
     val pageAnim = remember { PageAnim(if (Travel.booked != null) 0L else android.os.SystemClock.uptimeMillis()) }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalPageAnim provides pageAnim) {
-    Box(Modifier.fillMaxSize().background(bg)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPageAnim provides pageAnim, LocalPageRefresh provides refresh) {
+    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    if (refresh.refreshing) androidx.compose.runtime.LaunchedEffect(refresh.tick) { delay(20_000); refresh.refreshing = false }
+    Box(
+        Modifier.fillMaxSize().background(bg)
+            .pullToRefresh(refresh.refreshing, pull, enabled = refresh.loaders > 0, onRefresh = refresh::start),
+    ) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (largeTitle) {
                 item(key = "__title") {
@@ -268,6 +326,11 @@ fun ScreenScaffold(
             }
             content()
         }
+        overlay()
+        androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+            pull, refresh.refreshing, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 40.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, color = MaterialTheme.colorScheme.primary,
+        )
 
         // Slim bar on top
         Row(
@@ -407,6 +470,7 @@ fun <T> LazyListScope.shelf(
 }
 
 /** Square artwork with a title and subtitle underneath. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CoverTile(
     url: String?,
@@ -416,12 +480,19 @@ fun CoverTile(
     progress: Float? = null,
     circle: Boolean = false,
     onPlay: (() -> Unit)? = null,
+    menu: ((Nav) -> QuickMenu.Sheet)? = null,
     onClick: () -> Unit,
 ) {
+    val nav = LocalNav.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val hold: (() -> Unit)? = menu?.let { m -> {
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        QuickMenu.showing = m(nav)
+    } }
     val tile = rememberTravelKey()
     // Round faces open pages with a different layout, so only square covers travel.
     val go = { if (!circle) Travel.book(tile, Travel.HEADER + tile); onClick() }
-    Column(Modifier.width(width).easeIn().clickable(onClick = go)) {
+    Column(Modifier.width(width).easeIn().combinedClickable(onClick = go, onLongClick = hold, onLongClickLabel = if (hold != null) "More options" else null)) {
         Box {
             Cover(
                 url,

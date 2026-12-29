@@ -93,16 +93,30 @@ object Playback {
 
     fun playSongs(songs: List<Song>, index: Int, shuffle: Boolean = false) = queue(songsPlan(songs, index), shuffle)
 
-    fun playNext(song: Song) {
-        val c = controller ?: return
-        if (c.mediaItemCount == 0) return playSongs(listOf(song), 0)
-        c.addMediaItem(c.currentMediaItemIndex + 1, songItem(song))
+    /** Shown when someone queues a song while a book, podcast or station is on. */
+    const val NOT_MUSIC = "Start some music first, then line songs up"
+
+    /** Songs can't be slotted into a book, podcast or station: they'd land between its chapters. */
+    private fun musicIsOn(c: Player) = (c.currentMediaItem?.mediaMetadata?.extras?.getString(Items.KIND) ?: "music") == "music"
+
+    fun playNext(song: Song) = playNext(listOf(song))
+    fun addToQueue(song: Song) = addToQueue(listOf(song))
+
+    /** Puts [songs] straight after the current one. False if music isn't what's playing. */
+    fun playNext(songs: List<Song>): Boolean {
+        val c = controller ?: return false
+        if (c.mediaItemCount == 0) { playSongs(songs, 0); return true }
+        if (!musicIsOn(c)) return false
+        c.addMediaItems(c.currentMediaItemIndex + 1, songs.map(::songItem))
+        return true
     }
 
-    fun addToQueue(song: Song) {
-        val c = controller ?: return
-        if (c.mediaItemCount == 0) return playSongs(listOf(song), 0)
-        c.addMediaItem(songItem(song))
+    fun addToQueue(songs: List<Song>): Boolean {
+        val c = controller ?: return false
+        if (c.mediaItemCount == 0) { playSongs(songs, 0); return true }
+        if (!musicIsOn(c)) return false
+        c.addMediaItems(songs.map(::songItem))
+        return true
     }
 
     /** Plays [seed] and then a long, self-refilling queue of similar songs from your library. */

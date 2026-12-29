@@ -221,7 +221,7 @@ fun SearchAllScreen() {
             item { ShelfHeader("Albums") }
             item {
                 TileRow(m.albums) { a ->
-                    CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, a.artist, width = 140.dp) { nav.push(Screen.AlbumPage(a)) }
+                    CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, a.artist, width = 140.dp, menu = { albumMenu(a, it) }) { nav.push(Screen.AlbumPage(a)) }
                 }
             }
         }

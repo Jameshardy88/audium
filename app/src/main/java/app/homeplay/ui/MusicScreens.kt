@@ -1,5 +1,8 @@
 package app.homeplay.ui
 
+import android.widget.Toast
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.ui.unit.em
@@ -160,7 +163,7 @@ internal fun MusicHomeBody(d: MusicHomeData) {
         if (d.playlists.isNotEmpty()) {
             ShelfHeader("Playlists") { nav.push(Screen.Playlists) }
             HorizontalTiles(d.playlists) { p ->
-                CoverTile(Navidrome.coverUrl(p.coverArt, 400), p.name, "${p.songCount} songs") { nav.push(Screen.PlaylistPage(p)) }
+                CoverTile(Navidrome.coverUrl(p.coverArt, 400), p.name, "${p.songCount} songs", menu = { playlistMenu(p) }) { nav.push(Screen.PlaylistPage(p)) }
             }
         }
         AlbumShelf("Most Played", d.frequent) { nav.push(Screen.AlbumList("Most Played", "frequent")) }
@@ -183,7 +186,7 @@ private fun AlbumShelf(title: String, albums: List<Album>, wide: Boolean = false
     val nav = LocalNav.current
     ShelfHeader(title, onSeeAll)
     HorizontalTiles(albums) { a ->
-        CoverTile(Navidrome.coverUrl(a.coverArt, 500), a.name, a.artist, width = if (wide) 200.dp else 152.dp) { nav.push(Screen.AlbumPage(a)) }
+        CoverTile(Navidrome.coverUrl(a.coverArt, 500), a.name, a.artist, width = if (wide) 200.dp else 152.dp, menu = { albumMenu(a, it) }) { nav.push(Screen.AlbumPage(a)) }
     }
 }
 
@@ -191,11 +194,15 @@ private fun AlbumShelf(title: String, albums: List<Album>, wide: Boolean = false
 fun AlbumListScreen(title: String, type: String) {
     val nav = LocalNav.current
     val cols = gridColumns()
-    ScreenScaffold(title = title) {
-        item {
-            Loader("albums-$type", skeleton = Skeleton.GRID, load = { Navidrome.albums(type) }) { albums ->
-                Column { albums.chunked(cols).forEach { row -> AlbumGridRow(row, cols) { nav.push(Screen.AlbumPage(it)) } } }
-            }
+    val list = rememberLazyListState()
+    val refresh = remember { PageRefresh() }
+    val albums = rememberLoaded("albums-$type", refresh) { Navidrome.albums(type) }
+    ScreenScaffold(title = title, state = list, refresh = refresh, overlay = {
+        val all = (albums.state as? Load.Ok)?.value
+        if (type == "alphabeticalByName" && all != null) LetterStrip(remember(all) { all.map { it.name } }, list) { 1 + it / cols }
+    }) {
+        loaded(albums, Skeleton.GRID) { all ->
+            items(all.chunked(cols)) { row -> AlbumGridRow(row, cols) { nav.push(Screen.AlbumPage(it)) } }
         }
     }
 }
@@ -222,7 +229,7 @@ private fun AlbumGridRow(row: List<Album>, cols: Int, onClick: (Album) -> Unit) 
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         row.forEach { a ->
             Box(Modifier.weight(1f)) {
-                CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, a.artist, width = 1000.dp) { onClick(a) }
+                CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, a.artist, width = 1000.dp, menu = { albumMenu(a, it) }) { onClick(a) }
             }
         }
         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
@@ -232,22 +239,24 @@ private fun AlbumGridRow(row: List<Album>, cols: Int, onClick: (Album) -> Unit) 
 @Composable
 fun ArtistsScreen() {
     val nav = LocalNav.current
-    ScreenScaffold(title = "Artists") {
-        item {
-            Loader("artists", load = { Navidrome.artists() }) { artists ->
-                Column {
-                    artists.forEach { a ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { nav.push(Screen.ArtistPage(a)) }.padding(horizontal = 20.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Cover(Navidrome.coverUrl(a.coverArt, 150), Modifier.size(56.dp), shape = CircleShape, elevation = 4.dp)
-                            Spacer(Modifier.width(16.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(if (a.albumCount == 1) "1 album" else "${a.albumCount} albums", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+    val list = rememberLazyListState()
+    val refresh = remember { PageRefresh() }
+    val artists = rememberLoaded("artists", refresh) { Navidrome.artists() }
+    ScreenScaffold(title = "Artists", state = list, refresh = refresh, overlay = {
+        val all = (artists.state as? Load.Ok)?.value
+        if (all != null) LetterStrip(remember(all) { all.map { it.name } }, list) { 1 + it }
+    }) {
+        loaded(artists, Skeleton.ROWS) { all ->
+            items(all) { a ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.push(Screen.ArtistPage(a)) }.padding(horizontal = 20.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Cover(Navidrome.coverUrl(a.coverArt, 150), Modifier.size(56.dp), shape = CircleShape, elevation = 4.dp)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (a.albumCount == 1) "1 album" else "${a.albumCount} albums", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -362,11 +371,11 @@ private fun ArtistBody(artist: Artist, d: ArtistData) {
         val singles = albums.drop(1).filter { it.songCount in 1..4 }
         if (full.isNotEmpty()) {
             ShelfHeader("Albums")
-            TileRow(full) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 156.dp) { nav.push(Screen.AlbumPage(a)) } }
+            TileRow(full) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 156.dp, menu = { albumMenu(a, it) }) { nav.push(Screen.AlbumPage(a)) } }
         }
         if (singles.isNotEmpty()) {
             ShelfHeader("Singles and EPs")
-            TileRow(singles) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 132.dp) { nav.push(Screen.AlbumPage(a)) } }
+            TileRow(singles) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 132.dp, menu = { albumMenu(a, it) }) { nav.push(Screen.AlbumPage(a)) } }
         }
         Spacer(Modifier.height(28.dp))
     }
@@ -428,6 +437,7 @@ fun PlaylistsScreen() {
                                             "${p.songCount} songs · ${if (p.duration >= 3600) "${p.duration / 3600} hr ${p.duration % 3600 / 60} min" else "${p.duration / 60} min"}",
                                             width = 1000.dp,
                                             onPlay = { scope.launch { runCatching { Navidrome.playlistSongs(p.id) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Playback.playSongs(it, 0) } } },
+                                            menu = { playlistMenu(p) },
                                         ) { nav.push(Screen.PlaylistPage(p)) }
                                     }
                                 }
@@ -476,7 +486,7 @@ fun AlbumScreen(album: Album) {
                 val others = all.filter { it.id != album.id }.sortedByDescending { it.year }
                 if (others.isNotEmpty()) Column {
                     ShelfHeader("More by ${album.artist}") { nav.push(Screen.ArtistPage(Artist(album.artistId, album.artist, 0, album.coverArt))) }
-                    TileRow(others) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 140.dp) { nav.push(Screen.AlbumPage(a)) } }
+                    TileRow(others) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 140.dp, menu = { albumMenu(a, it) }) { nav.push(Screen.AlbumPage(a)) } }
                     Spacer(Modifier.height(28.dp))
                 }
             }
@@ -514,7 +524,7 @@ internal fun DailyMixShelf(mixes: List<app.homeplay.data.Mixes.Mix>) {
     Column {
         ShelfHeader("Your Daily Mixes")
         HorizontalTiles(mixes) { m ->
-            CoverTile(Navidrome.coverUrl(m.coverArt, 400), m.title, m.subtitle, onPlay = { Playback.playSongs(m.songs, 0) }) { nav.push(Screen.MixPage(m)) }
+            CoverTile(Navidrome.coverUrl(m.coverArt, 400), m.title, m.subtitle, onPlay = { Playback.playSongs(m.songs, 0) }, menu = { mixMenu(m) }) { nav.push(Screen.MixPage(m)) }
         }
     }
 }
@@ -619,7 +629,23 @@ fun SongRow(s: Song, index: Int?, playing: Boolean, albumArtist: String? = null,
     var rating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val playingNow = playing && (rememberSnap()?.playWhenReady == true)
+    val ctx = LocalContext.current
+    val queue = { next: Boolean ->
+        val ok = if (next) Playback.playNext(s) else Playback.addToQueue(s)
+        if (!ok) Toast.makeText(ctx, Playback.NOT_MUSIC, Toast.LENGTH_SHORT).show()
+    }
+    val isLoved = Navidrome.isLoved(s)
+    val love: () -> Unit = {
+        scope.launch {
+            runCatching { Navidrome.setLoved(s.id, !isLoved) }
+                .onFailure { Toast.makeText(ctx, "Couldn't save that. ${friendlyError(it.message ?: "")}", Toast.LENGTH_SHORT).show() }
+        }
+    }
     val rowBg by androidx.compose.animation.animateColorAsState(if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f) else Color.Transparent, label = "rowBg")
+    SwipeRow(
+        right = SwipeSide("Play next", Icons.AutoMirrored.Filled.PlaylistPlay, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.primary) { queue(true) },
+        left = SwipeSide(if (isLoved) "Unlove" else "Love", if (isLoved) Icons.Filled.FavoriteBorder else Icons.Filled.Favorite, Lime, Ink, love),
+    ) {
     Row(
         Modifier.fillMaxWidth().easeIn().padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(16.dp))
@@ -666,17 +692,18 @@ fun SongRow(s: Song, index: Int?, playing: Boolean, albumArtist: String? = null,
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Start radio") }, onClick = { Playback.startSongRadio(s); menu = false })
-                DropdownMenuItem(text = { Text("Play next") }, onClick = { Playback.playNext(s); menu = false })
-                DropdownMenuItem(text = { Text("Add to queue") }, onClick = { Playback.addToQueue(s); menu = false })
+                DropdownMenuItem(text = { Text("Play next") }, onClick = { queue(true); menu = false })
+                DropdownMenuItem(text = { Text("Add to queue") }, onClick = { queue(false); menu = false })
                 val loved = Navidrome.isLoved(s)
                 DropdownMenuItem(
                     text = { Text(if (loved) "Unlove" else "Love") },
                     leadingIcon = { Icon(if (loved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null) },
-                    onClick = { scope.launch { runCatching { Navidrome.setLoved(s.id, !loved) } }; menu = false },
+                    onClick = { love(); menu = false },
                 )
                 DropdownMenuItem(text = { Text("Rate…") }, onClick = { rating = true; menu = false })
             }
         }
+    }
     }
     if (rating) RateDialog(s) { rating = false }
 }
@@ -803,7 +830,7 @@ fun MusicSearchScreen() {
             }
         }
         shelf("albums", "Albums", r.albums) { a ->
-            CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, a.artist, width = 140.dp) { nav.push(Screen.AlbumPage(a)) }
+            CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, a.artist, width = 140.dp, menu = { albumMenu(a, it) }) { nav.push(Screen.AlbumPage(a)) }
         }
         if (r.songs.isNotEmpty()) {
             item { ShelfHeader("Songs") }

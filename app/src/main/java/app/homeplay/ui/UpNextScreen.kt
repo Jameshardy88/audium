@@ -28,8 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,7 +117,7 @@ private fun UpNextList(onPlay: () -> Unit = {}) {
                 PillButton("Clear", { UpNext.clear() }, icon = Icons.Filled.Close)
             }
         }
-        list.toList().forEachIndexed { i, e ->
+        ReorderList(list.toList(), id = { it.episodeId }, onMove = { a, b -> UpNext.move(a, b) }) { i, e, handle ->
             Row(
                 Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
                     .background(if (i == 0) lime.copy(alpha = 0.08f) else Color.Transparent)
@@ -143,23 +141,10 @@ private fun UpNextList(onPlay: () -> Unit = {}) {
                     Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOf(e.show, fmtLong(e.duration)).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Column {
-                    SmallIcon(Icons.Filled.KeyboardArrowUp, "Move up", i > 0) { UpNext.move(i, i - 1) }
-                    SmallIcon(Icons.Filled.KeyboardArrowDown, "Move down", i < list.lastIndex) { UpNext.move(i, i + 1) }
-                }
                 IconButton(onClick = { UpNext.remove(e.episodeId) }) { Icon(Icons.Filled.Close, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                handle()
             }
         }
         Spacer(Modifier.height(40.dp))
-    }
-}
-
-@Composable
-private fun SmallIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.85f else 0.2f), modifier = Modifier.size(22.dp))
     }
 }

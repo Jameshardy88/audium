@@ -134,7 +134,7 @@ abstract class ScreenshotTest(private val shard: Int) {
         seed()
     }
 
-    private val books = listOf(
+    protected val books = listOf(
         AbsItem("b1", "Project Hail Mary", "Andy Weir", 58000.0, false, libraryId = "lib1"),
         AbsItem("b2", "The Way of Kings", "Brandon Sanderson", 163000.0, false, "The Stormlight Archive #1", "lib1"),
         AbsItem("b3", "Dune", "Frank Herbert", 76000.0, false, libraryId = "lib1"),
@@ -154,7 +154,7 @@ abstract class ScreenshotTest(private val shard: Int) {
         episodes = emptyList(),
     )
 
-    private val albums = listOf(
+    protected val albums = listOf(
         Album("a1", "Random Access Memories", "Daft Punk", "ar1", "c1", 13, 2013, "Electronic", 4500),
         Album("a2", "In Rainbows", "Radiohead", "ar2", "c2", 10, 2007, "Alternative", 2600),
         Album("a3", "Blonde", "Frank Ocean", "ar3", "c3", 17, 2016, "R&B", 3600),
@@ -162,7 +162,7 @@ abstract class ScreenshotTest(private val shard: Int) {
         Album("a5", "Rumours", "Fleetwood Mac", "ar5", "c5", 11, 1977, "Rock", 2400),
     )
 
-    private val songs = listOf(
+    protected val songs = listOf(
         "Give Life Back to Music", "The Game of Love", "Giorgio by Moroder", "Within", "Instant Crush",
         "Lose Yourself to Dance", "Touch", "Get Lucky", "Beyond",
     ).mapIndexed { i, t -> Song("s$i", t, "Daft Punk", "Random Access Memories", "a1", "c1", 240 + i * 17, i + 1) }
@@ -228,6 +228,15 @@ abstract class ScreenshotTest(private val shard: Int) {
         rule.runOnUiThread { view.draw(Canvas(bmp)) }
         val dir = File("build/shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    protected fun step(ms: Long, times: Int = 1) = repeat(times) { rule.mainClock.advanceTimeBy(ms); Thread.sleep(40) }
+
+    protected fun picture(name: String) {
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bmp)) }
+        File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
     @Test fun musicHome() = shot("1_music_home") {

@@ -1,3 +1,6 @@
-- Covers now travel: tap an album, playlist, book or show and its cover glides into place on the next page, then back to where it was when you leave.
-- The small player's cover grows into the full player, and shrinks back when you close it.
-- While a page loads you see its soft outline instead of a spinner, so nothing jumps when it arrives.
+- Swipe a song right to play it next, or left to love it.
+- Press and hold any album, playlist, book or episode cover for quick options: play, queue, download, mark as finished and more.
+- Up Next and the music queue: drag the handle to change the order.
+- Pull down on any page to refresh it.
+- Artists, Albums, All Books and Authors have a letter strip down the side. Run a finger along it to jump. Long lists also open faster.
+- Songs can no longer be added to the queue in the middle of a book or podcast.

@@ -15,15 +15,6 @@ import java.io.File
 
 /** Covers that glide between pages, driven through the whole app. */
 class TravelTest : ScreenshotTest(-1) {
-    private fun step(ms: Long, times: Int = 1) = repeat(times) { rule.mainClock.advanceTimeBy(ms); Thread.sleep(40) }
-
-    private fun picture(name: String) {
-        val view = rule.activity.window.decorView
-        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        rule.runOnUiThread { view.draw(Canvas(bmp)) }
-        File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
-    }
-
     @Test @Config(qualifiers = "w400dp-h860dp-night-xhdpi")
     fun travel_albumThereAndBack() {
         app.homeplay.data.Prefs.startOnHome = false

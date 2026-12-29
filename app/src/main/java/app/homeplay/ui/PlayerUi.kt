@@ -1,5 +1,6 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.draw.drawWithContent
@@ -722,24 +723,32 @@ internal fun QueueSheet(c: Player, onDone: () -> Unit) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 4.dp),
     )
-    LazyColumn(Modifier.fillMaxWidth().height(440.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
-        itemsIndexed(upcoming) { n, index ->
-            val md = c.getMediaItemAt(index).mediaMetadata
+    // Our own copy of the order, so a dragged song stays under your finger while the player catches up.
+    class Line(val id: Int, val song: androidx.media3.common.MediaMetadata)
+    val lines = remember(upcoming) { androidx.compose.runtime.mutableStateListOf<Line>().apply { upcoming.forEachIndexed { n, index -> add(Line(n, c.getMediaItemAt(index).mediaMetadata)) } } }
+    // Shuffled songs play in an order of their own, so only a plain queue can be rearranged.
+    val inOrder = !c.shuffleModeEnabled
+    Column(Modifier.fillMaxWidth().height(440.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp)) {
+        ReorderList(lines.toList(), id = { it.id }, onMove = { from, to ->
+            lines.add(to, lines.removeAt(from))
+            c.moveMediaItem(upcoming[from], upcoming[to])
+        }) { n, line, handle ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { c.seekTo(index, 0); onDone() }.padding(horizontal = 12.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { c.seekTo(upcoming[n], 0); onDone() }.padding(start = 12.dp, end = 0.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Cover(md.artworkUri?.toString(), Modifier.size(48.dp), corner = 10.dp)
+                Cover(line.song.artworkUri?.toString(), Modifier.size(48.dp), corner = 10.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(md.title?.toString() ?: "", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(md.artist?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line.song.title?.toString() ?: "", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line.song.artist?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (n == 0) {
                     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                         Text("Next", style = MaterialTheme.typography.labelMedium, color = lime, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                 }
+                if (inOrder) handle() else Spacer(Modifier.width(12.dp))
             }
         }
     }

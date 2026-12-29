@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,7 @@ fun JumpBackInCard(album: Album, label: String = "JUMP BACK IN") {
         subtitle = album.artist,
         onOpen = { nav.push(Screen.AlbumPage(album)) },
         onPlay = { scope.launch { runCatching { Playback.playSongs(Navidrome.album(album.id).second, 0) } } },
+        menu = { albumMenu(album, it) },
     )
 }
 
@@ -86,6 +88,7 @@ fun JumpBackInCard(album: Album, label: String = "JUMP BACK IN") {
  * The large glowing card at the top of a tab: artwork, what it is, and a Play button.
  * With progress, shows how far through you are and the time left.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HeroCard(
     art: String?,
@@ -98,11 +101,14 @@ fun HeroCard(
     playLabel: String = "Play",
     timeLeft: String? = null,
     fallbackIcon: ImageVector? = null,
+    menu: ((Nav) -> QuickMenu.Sheet)? = null,
 ) {
     val palette = rememberArtPalette(art) ?: if (art == null) colourFor(title).let { listOf(it, it, it.copy(alpha = 0.6f), it) }
         else listOf(Ink, LimeDeep, Color(0xFF1C1D22), Lime)
     val source = remember { MutableInteractionSource() }
     val tile = rememberTravelKey()
+    val nav = LocalNav.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // On a narrow screen, or with large text, the cover gives up space so the words and button fit.
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val room = cfg.screenWidthDp / cfg.fontScale.coerceAtLeast(1f)
@@ -114,7 +120,11 @@ fun HeroCard(
             .heightIn(min = 212.dp)
             .pressScale(source, 0.97f)
             .clip(RoundedCornerShape(28.dp))
-            .clickable(interactionSource = source, indication = null) { Travel.book(tile, Travel.HEADER + tile); onOpen() },
+            .combinedClickable(
+                interactionSource = source, indication = null,
+                onLongClick = menu?.let { m -> { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); QuickMenu.showing = m(nav) } },
+                onLongClickLabel = if (menu != null) "More options" else null,
+            ) { Travel.book(tile, Travel.HEADER + tile); onOpen() },
     ) {
         AuroraBackground(palette, playing = true, modifier = Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.0f), Color.Black.copy(alpha = 0.35f)))))
