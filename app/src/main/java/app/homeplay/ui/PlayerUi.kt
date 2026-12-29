@@ -774,8 +774,8 @@ internal fun ChoiceGrid(title: String, big: String, note: String?, options: List
                     Surface(
                         onClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(i) },
                         shape = RoundedCornerShape(50),
-                        color = if (on) lime else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        color = if (on) Lime else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (on) Ink else MaterialTheme.colorScheme.onSurface,
                         interactionSource = source,
                         modifier = Modifier.weight(1f).height(48.dp).pressScale(source, 0.92f),
                     ) {

@@ -406,13 +406,13 @@ private fun AchievementTile(a: Stats.Achievement, modifier: Modifier) {
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (a.earned) lime else MaterialTheme.colorScheme.surfaceContainerHighest),
+                Modifier.size(40.dp).clip(CircleShape).background(if (a.earned) Lime else MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (a.earned) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
                     null,
-                    tint = if (a.earned) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    tint = if (a.earned) Ink else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(22.dp),
                 )
             }

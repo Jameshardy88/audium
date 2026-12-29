@@ -194,7 +194,11 @@ class ScreenshotTest {
         )
     }
 
+    /** Set by the light-mode tests so their pictures don't replace the dark ones. */
+    private var prefix = ""
+
     private fun shot(name: String, content: @Composable () -> Unit) {
+        val name = prefix + name
         rule.mainClock.autoAdvance = false
         rule.setContent {
             HomeplayTheme {
@@ -700,4 +704,26 @@ class ScreenshotTest {
         val w = app.homeplay.data.Goal.Week((6 downTo 0).map { today.minusDays(it.toLong()) }.zip(mins), 18.0, 3)
         shot("goal_card") { androidx.compose.foundation.layout.Column { androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(40.dp)); app.homeplay.ui.GoalCard(preview = w) } }
     }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_musicHome() { prefix = "light_"; musicHome() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_booksHome() { prefix = "light_"; booksHome() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_bookPage() { prefix = "light_"; bookPage() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_albumPage() { prefix = "light_"; albumPage() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_podcastsHome() { prefix = "light_"; podcastsHome() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_settings() { prefix = "light_"; settings() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_statsAll() { prefix = "light_"; statsAll() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_searchPage() { prefix = "light_"; searchPage() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_artistPage() { prefix = "light_"; artistPage() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_radioHome() { prefix = "light_"; radioHome() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_downloadsPage() { prefix = "light_"; downloadsPage() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_bottomChrome() { prefix = "light_"; bottomChrome() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_miniPlayer() { prefix = "light_"; miniPlayer() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_settingsServers() { prefix = "light_"; settingsServers() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_showPage() { prefix = "light_"; showPage() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_upNext() { prefix = "light_"; upNext() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_newEpisodes() { prefix = "light_"; newEpisodes() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_errorState() { prefix = "light_"; errorState() }
+    @Test fun appearancePage() = shot("appearance_page") { app.homeplay.ui.SettingsPageScreen("appearance") }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_appearancePage() { prefix = "light_"; appearancePage() }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_goalCard() { prefix = "light_"; goalCard() }
 }

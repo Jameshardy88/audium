@@ -1,5 +1,13 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +90,7 @@ private val sections = listOf(
             "Navidrome" to Prefs.ndConfigured,
         ).joinToString(" · ") { (n, ok) -> if (ok) "$n ✓" else "$n not set" }
     },
+    Section("appearance", "Appearance", Icons.Filled.Palette) { Appearance.labels[Appearance.mode.coerceIn(0, 2)] },
     Section("playback", "Playback", Icons.Filled.PlayCircle) { "Rewind, shuffle, lyrics" },
     Section("sound", "Sound", Icons.Filled.GraphicEq) { "Equaliser" + if (AudioFx.enabled) " on" else "" + ", voice boost, volume" },
     Section("sleep", "Sleep timer", Icons.Filled.Bedtime) { if (Prefs.bedtimeTimer) "Starts at night (${Prefs.bedtimeMinutes} min)" else "Fade out, shake for more" },
@@ -137,6 +146,7 @@ fun SettingsPageScreen(id: String) {
         item {
             when (sec.id) {
                 "servers" -> ServersPage()
+                "appearance" -> AppearancePage()
                 "playback" -> PlaybackPage()
                 "sound" -> SoundPage()
                 "sleep" -> SleepPage()
@@ -282,6 +292,50 @@ private fun CarPage() {
                 more = "Because Audium isn't from the Play Store, Android Auto hides it until you allow it once:\n1. Open Android Auto's settings.\n2. Tap Version repeatedly until developer settings unlock.\n3. In the menu at the top, choose Developer settings.\n4. Turn on Unknown sources.",
             )
         }
+    }
+}
+
+@Composable
+private fun AppearancePage() {
+    GroupTitle("THEME")
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Appearance.labels.forEachIndexed { i, label -> ThemeTile(i, label, Appearance.mode == i, Modifier.weight(1f)) { Appearance.set(i) } }
+    }
+    GroupFooter("Follow phone switches between light and dark with your phone's own setting. The player always uses the colours of what's playing.")
+}
+
+/** A small picture of the app in that theme, with a lime ring when chosen. */
+@Composable
+private fun ThemeTile(mode: Int, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val ring by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "ring")
+    Column(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(18.dp))
+                .border(if (selected) 2.5.dp else 1.dp, ring, RoundedCornerShape(18.dp)),
+        ) {
+            @Composable fun Mock(bg: Color, card: Color, text: Color, m: Modifier) {
+                Column(m.background(bg).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth(0.6f).height(8.dp).clip(CircleShape).background(text))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(card))
+                        Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(card))
+                    }
+                    Box(Modifier.fillMaxWidth(0.8f).height(5.dp).clip(CircleShape).background(text.copy(alpha = 0.5f)))
+                    Box(Modifier.fillMaxWidth(0.5f).height(5.dp).clip(CircleShape).background(text.copy(alpha = 0.3f)))
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(Lime))
+                }
+            }
+            when (mode) {
+                1 -> Mock(Ink, Color(0xFF292A30), Paper, Modifier.fillMaxSize())
+                2 -> Mock(Paper, Color(0xFFE5E5EA), Ink, Modifier.fillMaxSize())
+                else -> Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { Mock(Paper, Color(0xFFE5E5EA), Ink, Modifier.requiredWidth(120.dp).fillMaxHeight()) }
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { Mock(Ink, Color(0xFF292A30), Paper, Modifier.requiredWidth(120.dp).fillMaxHeight().offset(x = (-60).dp)) }
+                }
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(vertical = 8.dp))
     }
 }
 

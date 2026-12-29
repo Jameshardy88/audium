@@ -108,6 +108,11 @@ object Prefs {
         get() = bool("pinOnMobile", false)
         set(v) = putBool("pinOnMobile", v)
 
+    /** 0 follows the phone's own setting, 1 is always dark, 2 is always light. */
+    var themeMode: Int
+        get() = sp.getInt("themeMode", 0)
+        set(v) = sp.edit().putInt("themeMode", v).apply()
+
     /** Daily listening goal in minutes; 0 means off. */
     var dailyGoal: Int
         get() = sp.getInt("dailyGoal", 30)

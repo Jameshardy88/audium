@@ -117,10 +117,10 @@ fun GoalCard(preview: Goal.Week? = null) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier.size(30.dp).clip(CircleShape)
-                                .background(if (met) lime else MaterialTheme.colorScheme.surfaceContainerHighest),
+                                .background(if (met) Lime else MaterialTheme.colorScheme.surfaceContainerHighest),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (met) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                            if (met) Icon(Icons.Filled.Check, null, tint = Ink, modifier = Modifier.size(16.dp))
                             else if (mins > 0 || isToday) GoalRing((mins / goal).toFloat(), Modifier.fillMaxSize(), stroke = if (isToday) 3f else 2.5f) {}
                         }
                         Text(

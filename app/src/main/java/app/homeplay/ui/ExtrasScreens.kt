@@ -506,13 +506,13 @@ private fun PodcastResultRow(p: PodcastResult, rank: Int = 0) {
                 }
             },
             shape = RoundedCornerShape(50),
-            color = if (done) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary,
-            contentColor = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
+            color = if (done) MaterialTheme.colorScheme.surfaceContainerHighest else Lime,
+            contentColor = if (done) MaterialTheme.colorScheme.primary else Ink,
         ) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     done -> Icon(Icons.Filled.Check, null, modifier = Modifier.size(16.dp))
-                    addingFeed == p.feedUrl -> PlayingBars(MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp), true)
+                    addingFeed == p.feedUrl -> PlayingBars(Ink, Modifier.size(14.dp), true)
                     else -> Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.width(5.dp))

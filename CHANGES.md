@@ -1,3 +1,3 @@
-- New: Downloads page. See everything saved on the phone and how much space it takes, with one bar split into books, podcasts, kept music and songs saved ahead. Remove any book or show with the bin button, stop keeping music, or clear the saved-ahead space. Find it in Settings, then Downloads and offline, then Manage downloads.
-- New: daily listening goal. A ring at the top of Stats fills as you listen, with the last 7 days as dots and your streak. Tap it to change the goal (from 10 minutes to 2 hours) or switch it off. A short message pops up the first time you reach it each day.
-- Smoother feel: lists and shelves ease in gently when a page opens, play and pause swap with a small spring, the heart pops and turns lime when you love a song, chips change colour smoothly, the mini player rises in, settings explanations slide open, and download progress moves smoothly.
+- New: Appearance in Settings. Choose Follow phone, Dark or Light. The whole app switches straight away.
+- Light mode has been designed properly: white cards on a warm off-white page, and buttons, chips and badges in acid lime with black text. A deeper green is used for lime text so it stays readable on white.
+- The player keeps taking its colours from what's playing, in both modes.

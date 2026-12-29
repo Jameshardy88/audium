@@ -422,13 +422,13 @@ fun NewEpisodesScreen(libraryId: String) {
                                 enableDismissFromStartToEnd = false,
                                 backgroundContent = {
                                     if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(
-                                        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(20.dp)).background(lime).padding(end = 24.dp),
+                                        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(20.dp)).background(Lime).padding(end = 24.dp),
                                         contentAlignment = Alignment.CenterEnd,
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Played", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary)
+                                            Text("Played", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = Ink)
                                             Spacer(Modifier.width(8.dp))
-                                            Icon(Icons.Filled.TaskAlt, null, tint = MaterialTheme.colorScheme.onPrimary)
+                                            Icon(Icons.Filled.TaskAlt, null, tint = Ink)
                                         }
                                     }
                                 },
@@ -477,7 +477,7 @@ private fun NewEpisodeRow(ref: AbsEpisodeRef, dateFormat: SimpleDateFormat, onOp
         UpNextButton(app.homeplay.data.UpNext.Entry(ref.item.id, ref.episode.id, ref.episode.title, ref.item.title, ref.episode.duration))
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Surface(
-            onClick = onPlay, shape = CircleShape, color = lime, contentColor = MaterialTheme.colorScheme.onPrimary,
+            onClick = onPlay, shape = CircleShape, color = Lime, contentColor = Ink,
             interactionSource = source, modifier = Modifier.padding(end = 6.dp).size(42.dp).pressScale(source, 0.88f),
         ) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, "Play", modifier = Modifier.size(24.dp)) }

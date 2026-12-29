@@ -561,11 +561,11 @@ private fun BookListRow(b: AbsItem, number: String?, first: Boolean = false, las
             }
             Box(
                 Modifier.size(30.dp).clip(CircleShape)
-                    .background(if (done) lime else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .background(if (done) Lime else MaterialTheme.colorScheme.surfaceContainerHighest)
                     .border(if (going || isNext) 2.dp else 0.dp, if (going || isNext) lime else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (done) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                if (done) Icon(Icons.Filled.Check, null, tint = Ink, modifier = Modifier.size(16.dp))
                 else Text(number ?: "", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = if (going || isNext) lime else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
@@ -1210,11 +1210,11 @@ private fun PodcastBody(d: AbsDetail) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (playing) lime else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = if (playing) MaterialTheme.colorScheme.onPrimary else if (played) MaterialTheme.colorScheme.onSurfaceVariant else lime,
+                        color = if (playing) Lime else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (playing) Ink else if (played) MaterialTheme.colorScheme.onSurfaceVariant else lime,
                     ) {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (playing) PlayingBars(MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp), rememberSnap()?.playWhenReady == true)
+                            if (playing) PlayingBars(Ink, Modifier.size(14.dp), rememberSnap()?.playWhenReady == true)
                             else Icon(if (played) Icons.Filled.Check else Icons.Filled.PlayArrow, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(

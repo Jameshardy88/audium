@@ -189,13 +189,13 @@ private fun Pill(label: String, icon: ImageVector, primary: Boolean = false, onC
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        color = if (primary) Lime else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (primary) Ink else MaterialTheme.colorScheme.onSurface,
         interactionSource = source,
         modifier = Modifier.pressScale(source, 0.92f),
     ) {
         Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, modifier = Modifier.size(18.dp), tint = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
+            Icon(icon, null, modifier = Modifier.size(18.dp), tint = if (primary) Ink else MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
             Text(label, style = MaterialTheme.typography.labelLarge)
         }

@@ -8,6 +8,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -80,25 +83,47 @@ private val Dark = darkColorScheme(
 
 private val Light = lightColorScheme(
     primary = AccentLight,
-    onPrimary = Paper,
+    onPrimary = Ink,
     secondary = AccentLight,
+    onSecondary = Ink,
+    primaryContainer = Lime,
+    onPrimaryContainer = Ink,
     background = Paper,
     onBackground = Ink,
     surface = Paper,
     onSurface = Ink,
-    surfaceVariant = Color(0xFFF2F2F7),
-    onSurfaceVariant = Color(0xFF6E6E73),
-    surfaceContainer = Color(0xFFF5F5F8),
-    surfaceContainerHigh = Color(0xFFEDEDF2),
-    surfaceContainerHighest = Color(0xFFE5E5EA),
-    surfaceContainerLow = Color(0xFFF9F9FB),
-    outline = Color(0xFFD1D1D6),
-    outlineVariant = Color(0xFFE5E5EA),
+    surfaceVariant = Color(0xFFE8E8E5),
+    onSurfaceVariant = Color(0xFF63645F),
+    // Cards are pure white so they lift off the warm off-white page.
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFE9E9E6),
+    surfaceContainerHighest = Color(0xFFE0E0DC),
+    surfaceContainerLow = Color(0xFFF8F8F6),
+    outline = Color(0xFFCFCFCA),
+    outlineVariant = Color(0xFFE2E2DE),
+    error = Color(0xFFC62828),
 )
+
+/** The chosen appearance, kept as state so the whole app switches straight away. */
+object Appearance {
+    var mode by androidx.compose.runtime.mutableIntStateOf(app.homeplay.data.Prefs.themeMode)
+        private set
+
+    fun set(m: Int) { mode = m; app.homeplay.data.Prefs.themeMode = m }
+    val labels = listOf("Follow phone", "Dark", "Light")
+}
 
 @Composable
 fun HomeplayTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) Dark else Light
+    val dark = when (Appearance.mode) { 1 -> true; 2 -> false; else -> isSystemInDarkTheme() }
+    val scheme = if (dark) Dark else Light
+    // Status bar and navigation icons: light icons on dark, dark icons on light.
+    val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.activity.ComponentActivity
+    androidx.compose.runtime.LaunchedEffect(dark, activity) {
+        val t = android.graphics.Color.TRANSPARENT
+        val style = if (dark) androidx.activity.SystemBarStyle.dark(t) else androidx.activity.SystemBarStyle.light(t, t)
+        activity?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
     MaterialTheme(colorScheme = scheme, typography = AppTypography) {
         // Text drawn outside a Surface should still use the light-on-dark (or dark-on-light) colour.
         CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)

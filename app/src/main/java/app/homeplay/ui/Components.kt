@@ -510,8 +510,8 @@ fun PillButton(
     primary: Boolean = false,
     enabled: Boolean = true,
 ) {
-    val container = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-    val contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val container = if (primary) Lime else MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentColor = if (primary) Ink else MaterialTheme.colorScheme.primary
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
         onClick = onClick,
@@ -539,8 +539,8 @@ fun PillButton(
 /** Small rounded chip, used for genres. */
 @Composable
 fun Chip(text: String, selected: Boolean = false, onClick: () -> Unit) {
-    val bg by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, tween(220), label = "chipBg")
-    val fg by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, tween(220), label = "chipFg")
+    val bg by androidx.compose.animation.animateColorAsState(if (selected) Lime else MaterialTheme.colorScheme.surfaceContainerHigh, tween(220), label = "chipBg")
+    val fg by androidx.compose.animation.animateColorAsState(if (selected) Ink else MaterialTheme.colorScheme.onSurface, tween(220), label = "chipFg")
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
