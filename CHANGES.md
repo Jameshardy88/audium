@@ -1,4 +1,3 @@
-- New look, part 12: artist and playlist pages.
-- Artist pages: a big round photo glowing in the artist's colours, with how many releases, songs and hours you have. Play (their most popular songs), Shuffle and a Radio button. Their latest release gets its own card, then Popular songs, Albums, and Singles and EPs on separate shelves.
-- Playlist pages: the number of songs and total time under the title, and a "Featuring" line with the artists who appear most.
-- Playlists list: each playlist shows its total time, with a play button on the cover so you can start it without opening it.
+- New look, part 13: album pages and lyrics.
+- Album pages: the year, number of songs and total time under the title. Songs by the album's own artist just show their length on the right, so the list is cleaner. A details strip at the end shows when it came out, the songs, length and genre, followed by a "More by" shelf of the artist's other releases.
+- Lyrics: the line being sung now fills in from left to right as it's sung, like karaoke. A button at the end of the lyrics switches the text between small, medium and large, and remembers your choice. A small cover sits beside the song title while lyrics are showing. Lyrics you've already opened for a song now appear straight away.

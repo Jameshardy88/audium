@@ -1,5 +1,9 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.tween
@@ -278,7 +282,7 @@ private fun speedLabel(s: Float) = "%.2f".format(s).trimEnd('0').trimEnd('.') + 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
+fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, startWithLyrics: Boolean = false) {
     val c = player
     val s = rememberSnap(c)
     if (s == null || c == null) {
@@ -287,7 +291,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
     }
 
     var sheet by remember { mutableStateOf<String?>(null) } // "chapters", "queue", "speed", "sleep", "bookmarks"
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showLyrics by rememberSaveable { mutableStateOf(startWithLyrics) }
     val scope = rememberCoroutineScope()
     var dragging by remember { mutableStateOf<Float?>(null) }
     var pullDown by remember { mutableFloatStateOf(0f) }
@@ -412,6 +416,12 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
 
             // Title
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.animation.AnimatedVisibility(showLyrics && s.isMusic) {
+                    Row {
+                        Cover(s.art, Modifier.size(52.dp), corner = 10.dp, elevation = 8.dp)
+                        Spacer(Modifier.width(14.dp))
+                    }
+                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         s.title,
@@ -937,48 +947,98 @@ private fun BookmarksSheet(s: Snap, chapterTitle: String, onDone: () -> Unit) {
 @Composable
 private fun LyricsView(s: Snap, c: Player, modifier: Modifier) {
     val songId = s.songId
-    val lyrics by produceState<Lyrics?>(null, songId) {
-        value = null
-        if (songId != null) value = LyricsSource.find(songId, s.subtitle, s.title, s.album, s.songSeconds) ?: Lyrics(false, emptyList(), "")
+    val lyrics by produceState<Lyrics?>(songId?.let { LyricsSource.cached(it) }, songId) {
+        value = songId?.let { LyricsSource.cached(it) }
+        if (songId != null && value == null) value = LyricsSource.find(songId, s.subtitle, s.title, s.album, s.songSeconds) ?: Lyrics(false, emptyList(), "")
     }
     val l = lyrics
+    var textSize by remember { androidx.compose.runtime.mutableIntStateOf(Prefs.lyricsSize) }
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
-            l == null -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
-            l.lines.isEmpty() -> Text(
-                "No lyrics found for this song.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-            )
+            l == null -> PlayingBars(Lime, Modifier.size(28.dp), true)
+            l.lines.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Lyrics, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(36.dp))
+                Spacer(Modifier.height(10.dp))
+                Text("No lyrics for this one", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                Text("Just enjoy the music.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
+            }
             else -> {
                 val list = rememberLazyListState()
                 val current = if (l.synced) l.lines.indexOfLast { it.ms <= s.positionMs + 250 } else -1
-                LaunchedEffect(current) {
-                    if (current >= 0) list.animateScrollToItem((current - 2).coerceAtLeast(0))
-                }
-                LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-                    items(l.lines.size) { i ->
-                        val line = l.lines[i]
-                        val active = !l.synced || i == current
-                        Text(
-                            line.text.ifBlank { "♪" },
-                            style = if (l.synced) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = if (active) 1f else 0.38f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .let { m -> if (l.synced) m.clickable { c.seekTo(line.ms) } else m }
-                                .padding(vertical = if (l.synced) 8.dp else 3.dp),
-                        )
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // Keep the line being sung about a third of the way down.
+                    val offset = with(density) { -(maxHeight * 0.3f).roundToPx() }
+                    LaunchedEffect(current) {
+                        if (current >= 0) list.animateScrollToItem(current + 1, offset)
                     }
-                    item {
-                        Text(
-                            "Lyrics from ${l.source}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.45f),
-                            modifier = Modifier.padding(top = 20.dp, bottom = 40.dp),
-                        )
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        item { Spacer(Modifier.height(maxHeight * 0.3f)) }
+                        items(l.lines.size) { i ->
+                            val line = l.lines[i]
+                            val dist = if (current < 0) 0 else kotlin.math.abs(i - current)
+                            val active = !l.synced || i == current
+                            val alpha by animateFloatAsState(
+                                when { !l.synced -> 0.92f; active -> 1f; i < current -> 0.28f; else -> (0.5f - dist * 0.06f).coerceAtLeast(0.22f) },
+                                tween(450), label = "la",
+                            )
+                            val scale by animateFloatAsState(if (active || !l.synced) 1f else 0.94f, tween(450), label = "ls")
+                            // How far through this line the singer is, for the fill.
+                            val fill = if (active && l.synced) {
+                                val end = l.lines.getOrNull(i + 1)?.ms ?: (line.ms + 4000)
+                                ((s.positionMs - line.ms).toFloat() / (end - line.ms).coerceAtLeast(1)).coerceIn(0f, 1f)
+                            } else 1f
+                            val fillAnim by animateFloatAsState(fill, tween(300, easing = androidx.compose.animation.core.LinearEasing), label = "fill")
+                            val gap = l.synced && line.text.isBlank()
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f); this.alpha = alpha }
+                                    .let { m -> if (l.synced && dist >= 3) m.blur((dist - 2).coerceAtMost(3).dp) else m }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .let { m -> if (l.synced) m.clickable { c.seekTo(line.ms) } else m }
+                                    .padding(horizontal = 4.dp, vertical = if (l.synced) 9.dp else 3.dp),
+                            ) {
+                                if (gap) {
+                                    if (active) PlayingBars(Lime, Modifier.size(26.dp), s.playWhenReady) else Text("•  •  •", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                                } else {
+                                    val fontSize = listOf(22, 28, 34)[textSize.coerceIn(0, 2)]
+                                    val base = if (l.synced) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em, fontSize = fontSize.sp, lineHeight = (fontSize * 1.28f).sp)
+                                        else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = (fontSize - 6).sp, lineHeight = ((fontSize - 6) * 1.4f).sp)
+                                    Text(
+                                        line.text,
+                                        style = if (active && l.synced && fillAnim < 1f) base.copy(
+                                            brush = Brush.horizontalGradient(
+                                                0f to Color.White,
+                                                fillAnim to Color.White,
+                                                (fillAnim + 0.08f).coerceAtMost(1f) to Color.White.copy(alpha = 0.45f),
+                                                1f to Color.White.copy(alpha = 0.45f),
+                                            ),
+                                        ) else base,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Row(Modifier.padding(top = 24.dp, bottom = 120.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(
+                                    onClick = { textSize = (textSize + 1) % 3; Prefs.lyricsSize = textSize },
+                                    shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.1f), contentColor = Lime,
+                                ) {
+                                    Text(listOf("Aa  Small", "Aa  Medium", "Aa  Large")[textSize.coerceIn(0, 2)], style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                }
+                                Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.1f), contentColor = Color.White.copy(alpha = 0.7f)) {
+                                    Text(
+                                        (if (l.synced) "Synced · " else "") + "Lyrics from ${l.source}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

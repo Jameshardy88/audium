@@ -452,7 +452,11 @@ fun AlbumScreen(album: Album) {
                 cover = cover,
                 title = album.name,
                 subtitle = album.artist,
-                meta = listOfNotNull(album.genre.ifEmpty { null }, if (album.year > 0) album.year.toString() else null).joinToString(" · "),
+                meta = listOfNotNull(
+                    if (album.year > 0) album.year.toString() else null,
+                    "${album.songCount} songs".takeIf { album.songCount > 0 },
+                    (album.duration / 60).let { m -> if (m >= 60) "${m / 60} hr ${m % 60} min" else "$m min" }.takeIf { album.duration > 0 },
+                ).joinToString(" · "),
                 onSubtitle = if (album.artistId.isNotEmpty()) {
                     { nav.push(Screen.ArtistPage(Artist(album.artistId, album.artist, 0, album.coverArt))) }
                 } else null,
@@ -460,7 +464,20 @@ fun AlbumScreen(album: Album) {
         }
         item {
             Loader("album-${album.id}", load = { Navidrome.album(album.id).second }) { songs ->
-                SongListBody(songs, numbered = true, pinKey = "album:${album.id}")
+                Column {
+                    SongListBody(songs, numbered = true, pinKey = "album:${album.id}", albumArtist = album.artist, footer = false)
+                    AlbumFooter(album, songs)
+                }
+            }
+        }
+        if (album.artistId.isNotEmpty()) item {
+            Loader("artist-albums-${album.artistId}", load = { Navidrome.artistAlbums(album.artistId) }, error = { _, _ -> }, loading = {}) { all ->
+                val others = all.filter { it.id != album.id }.sortedByDescending { it.year }
+                if (others.isNotEmpty()) Column {
+                    ShelfHeader("More by ${album.artist}") { nav.push(Screen.ArtistPage(Artist(album.artistId, album.artist, 0, album.coverArt))) }
+                    TileRow(others) { a -> CoverTile(Navidrome.coverUrl(a.coverArt, 400), a.name, if (a.year > 0) a.year.toString() else null, width = 140.dp) { nav.push(Screen.AlbumPage(a)) } }
+                    Spacer(Modifier.height(28.dp))
+                }
             }
         }
     }
@@ -510,6 +527,32 @@ fun MixScreen(mix: app.homeplay.data.Mixes.Mix) {
     }
 }
 
+/** Release details under an album's songs. */
+@Composable
+private fun AlbumFooter(album: Album, songs: List<Song>) {
+    val mins = songs.sumOf { it.duration } / 60
+    val facts = listOfNotNull(
+        ("RELEASED" to album.year.toString()).takeIf { album.year > 0 },
+        "SONGS" to "${songs.size}",
+        "LENGTH" to if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m",
+        ("GENRE" to album.genre).takeIf { album.genre.isNotEmpty() },
+    )
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 18.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        facts.forEachIndexed { i, (k, v) ->
+            if (i > 0) Box(Modifier.width(1.dp).height(30.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(k, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(v, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 /** "Featuring" line: the artists who appear most, as small round faces. */
 @Composable
 private fun Featuring(songs: List<Song>) {
@@ -546,7 +589,7 @@ private fun CollectionHeader(cover: String?, title: String, subtitle: String, me
     PageHero(cover, title, subtitle, meta, onSubtitle = onSubtitle)
 
 @Composable
-private fun SongListBody(songs: List<Song>, numbered: Boolean, pinKey: String? = null) {
+private fun SongListBody(songs: List<Song>, numbered: Boolean, pinKey: String? = null, albumArtist: String? = null, footer: Boolean = true) {
     val current = rememberSnap()?.mediaId
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -555,12 +598,12 @@ private fun SongListBody(songs: List<Song>, numbered: Boolean, pinKey: String? =
         }
         if (pinKey != null) KeepOnPhoneRow(pinKey, songs)
         songs.forEachIndexed { i, s ->
-            SongRow(s, index = if (numbered) (s.track.takeIf { it > 0 } ?: (i + 1)) else null, playing = current == "nd:${s.id}") {
+            SongRow(s, index = if (numbered) (s.track.takeIf { it > 0 } ?: (i + 1)) else null, playing = current == "nd:${s.id}", albumArtist = albumArtist) {
                 Playback.playSongs(songs, i)
             }
         }
         val minutes = songs.sumOf { it.duration } / 60
-        Text(
+        if (footer) Text(
             "${songs.size} songs, ${if (minutes >= 60) "${minutes / 60} hr ${minutes % 60} min" else "$minutes minutes"}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -570,7 +613,7 @@ private fun SongListBody(songs: List<Song>, numbered: Boolean, pinKey: String? =
 }
 
 @Composable
-fun SongRow(s: Song, index: Int?, playing: Boolean, onClick: () -> Unit) {
+fun SongRow(s: Song, index: Int?, playing: Boolean, albumArtist: String? = null, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var rating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -605,13 +648,17 @@ fun SongRow(s: Song, index: Int?, playing: Boolean, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                if (index == null) s.artist else "${s.artist} · ${fmt(s.duration.toDouble())}",
+            val sameArtist = albumArtist != null && s.artist.equals(albumArtist, ignoreCase = true)
+            if (!sameArtist) Text(
+                if (index == null || albumArtist != null) s.artist else "${s.artist} · ${fmt(s.duration.toDouble())}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (albumArtist != null) {
+            Text(fmt(s.duration.toDouble()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant) }

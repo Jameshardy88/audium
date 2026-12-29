@@ -12,6 +12,12 @@ object LyricsSource {
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Lyrics>()
     private val none = Lyrics(false, emptyList(), "")
 
+    /** Lyrics already looked up for this song, if any, without waiting. */
+    fun cached(songId: String): Lyrics? = cache[songId]
+
+    /** For tests: lyrics to use for a song without looking them up. */
+    internal fun prime(songId: String, l: Lyrics) { cache[songId] = l }
+
     suspend fun find(songId: String, artist: String, title: String, album: String, durationSec: Int): Lyrics? =
         withContext(Dispatchers.IO) {
             cache[songId]?.let { return@withContext it.takeIf { l -> l !== none } }

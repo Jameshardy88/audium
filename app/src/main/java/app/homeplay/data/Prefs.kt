@@ -163,6 +163,11 @@ object Prefs {
 
     // ---------- Speed per book (falls back to the narrator's speed, then your usual speed)
 
+    /** Lyrics text size: 0 small, 1 medium, 2 large. */
+    var lyricsSize: Int
+        get() = sp.getInt("lyricsSize", 1)
+        set(v) = sp.edit().putInt("lyricsSize", v).apply()
+
     /** The last few things searched for, newest first. */
     fun recentSearches(): List<String> = str("recentSearches").split('\n').filter { it.isNotBlank() }
     fun addRecentSearch(q: String) {

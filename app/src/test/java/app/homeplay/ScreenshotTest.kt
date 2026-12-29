@@ -643,4 +643,30 @@ class ScreenshotTest {
         LoadCache.put("playlists", listOf(app.homeplay.data.Playlist("p1", "Driving", 42, "pc1", 9000), app.homeplay.data.Playlist("p2", "Chill", 30, "pc2", 6000), app.homeplay.data.Playlist("p3", "Gym", 25, "pc3", 5400)))
         shot("playlists_grid") { app.homeplay.ui.PlaylistsScreen() }
     }
+
+    @Test fun lyricsView() {
+        val lines = listOf(
+            80_000L to "Like the legend of the phoenix", 86_000L to "All ends with beginnings", 91_000L to "What keeps the planet spinning",
+            97_000L to "The force from the beginning", 103_000L to "", 108_000L to "We've come too far", 113_000L to "To give up who we are",
+            118_000L to "So let's raise the bar", 123_000L to "And our cups to the stars",
+        ).map { (ms, t) -> app.homeplay.data.LyricLine(ms, t) }
+        app.homeplay.data.LyricsSource.prime("s7", app.homeplay.data.Lyrics(true, lines, "Navidrome"))
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(songs.map { s ->
+            app.homeplay.playback.Items.build(
+                "nd:${s.id}", android.net.Uri.parse("http://127.0.0.1:9/${s.id}"), s.title, s.artist, s.album,
+                "http://127.0.0.1:9/cover/c1", androidx.core.os.bundleOf("kind" to "music", app.homeplay.playback.Items.SONG to s.id),
+            )
+        }, 7, 94_000L)
+        player.playWhenReady = true
+        shot("lyrics_view") { NowPlaying(onClose = {}, player = player, startWithLyrics = true) }
+    }
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun albumPageTall() {
+        LoadCache.put("artist-albums-ar1", albums.take(1) + listOf(
+            Album("a7", "Discovery", "Daft Punk", "ar1", "c4", 14, 2001, "Electronic", 3600),
+            Album("a8", "Homework", "Daft Punk", "ar1", "c5", 16, 1997, "Electronic", 4400),
+        ))
+        shot("album_page_tall") { AlbumScreen(albums[0]) }
+    }
 }
