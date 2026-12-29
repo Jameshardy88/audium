@@ -519,20 +519,7 @@ fun BookScreen(item: AbsItem) {
     val cover = Abs.coverUrl(item.id)
     ScreenScaffold(title = item.title, largeTitle = false) {
         item {
-            Box {
-                ArtBackdrop(cover)
-                Column(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 60.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Cover(cover, Modifier.fillMaxWidth(0.62f).aspectRatio(1f), corner = 12.dp, elevation = 24.dp)
-                    Spacer(Modifier.height(22.dp))
-                    Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-                    if (item.author.isNotEmpty()) {
-                        Text(item.author, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp))
-                    }
-                }
-            }
+            PageHero(cover, item.title, item.author, coverFraction = 0.62f)
         }
         item {
             val ctx = LocalContext.current
@@ -803,20 +790,7 @@ fun PodcastScreen(item: AbsItem) {
     val ctx = LocalContext.current
     ScreenScaffold(title = item.title, largeTitle = false) {
         item {
-            Box {
-                ArtBackdrop(cover)
-                Column(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 60.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Cover(cover, Modifier.fillMaxWidth(0.5f).aspectRatio(1f), corner = 12.dp, elevation = 24.dp)
-                    Spacer(Modifier.height(20.dp))
-                    Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-                    if (item.author.isNotEmpty()) {
-                        Text(item.author, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                    }
-                }
-            }
+            PageHero(cover, item.title, item.author, coverFraction = 0.52f)
         }
         item {
             Loader("podcast-${item.id}", load = { Abs.detail(ctx, item.id) }) { d -> PodcastBody(d) }

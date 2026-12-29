@@ -1,4 +1,3 @@
-- New look, part 3: Radio, the mini player and the tab bar.
-- Radio: a big card for your station (or the one on air), your stations as large colourful tiles with a LIVE badge, and pills for adding a station by link.
-- Mini player: glows in the artwork's colours, swipe it left or right to change song, bouncier play button, scrolling titles and a red live dot for radio.
-- Tab bar: the chosen tab sits in a soft pill that slides between tabs, with a little pop and buzz.
+- New look, part 4: album, playlist, mix, book and show pages.
+- A big glowing cover over the artwork's own drifting colours, with a large bold title, fading smoothly into the page.
+- Rounder, bouncier buttons everywhere, and Play is now the bold button on albums and playlists.

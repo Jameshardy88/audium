@@ -444,13 +444,15 @@ fun PillButton(
 ) {
     val container = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
     val contentColor = if (primary) Color.White else MaterialTheme.colorScheme.primary
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(50),
         color = container.copy(alpha = if (enabled) 1f else 0.4f),
         contentColor = contentColor,
-        modifier = modifier.height(48.dp),
+        interactionSource = source,
+        modifier = modifier.height(50.dp).pressScale(source, 0.95f),
     ) {
         Row(
             Modifier.padding(horizontal = 18.dp),

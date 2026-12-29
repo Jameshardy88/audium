@@ -1,6 +1,10 @@
 package app.homeplay.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -226,6 +230,65 @@ fun MixCards(mixes: List<Mixes.Mix>) {
                         modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(38.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, "Play", modifier = Modifier.size(22.dp)) } }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Top of an album, book or show page: the artwork's colours drifting behind a large glowing
+ * cover, then a big bold title. Fades into the page underneath.
+ */
+@Composable
+fun PageHero(
+    cover: String?,
+    title: String,
+    subtitle: String,
+    meta: String = "",
+    coverFraction: Float = 0.66f,
+    onSubtitle: (() -> Unit)? = null,
+) {
+    val bg = MaterialTheme.colorScheme.background
+    val palette = rememberArtPalette(cover)
+    Box(Modifier.fillMaxWidth()) {
+        if (palette != null) {
+            AuroraBackground(palette, playing = true, modifier = Modifier.matchParentSize())
+        }
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to bg.copy(alpha = 0.1f), 0.55f to bg.copy(alpha = 0.55f), 1f to bg)))
+        Column(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(top = 64.dp, bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth(coverFraction).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                if (palette != null) ArtGlow(palette[1], playing = true, modifier = Modifier.matchParentSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f })
+                Cover(cover, Modifier.fillMaxSize(), corner = 20.dp, elevation = 30.dp)
+            }
+            Spacer(Modifier.height(24.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 32.sp),
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 28.dp),
+            )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp).let { if (onSubtitle != null) it.clickable(onClick = onSubtitle) else it },
+                )
+            }
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta.uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.08.em),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 2.dp),
+                )
             }
         }
     }

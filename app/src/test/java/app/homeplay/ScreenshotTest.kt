@@ -446,4 +446,18 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test fun showPage() {
+        val show = AbsItem("pod1", "The Daily Tech", "Tech Media", 0.0, true)
+        val now = System.currentTimeMillis()
+        LoadCache.put("podcast-pod1", AbsDetail(
+            show, "<p>A daily look at the tech news that matters, in under twenty minutes.</p>", "", "2024", emptyList(), emptyList(), emptyList(),
+            listOf(
+                AbsEpisode("e1", "Inside the new chips", "i1", "mp3", 1260.0, now - 86_400_000L),
+                AbsEpisode("e2", "The battery breakthrough", "i2", "mp3", 1500.0, now - 3 * 86_400_000L),
+                AbsEpisode("e3", "Who owns your data?", "i3", "mp3", 1100.0, now - 5 * 86_400_000L),
+            ),
+        ))
+        shot("show_page") { app.homeplay.ui.PodcastScreen(show) }
+    }
 }

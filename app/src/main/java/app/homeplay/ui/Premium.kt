@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,7 +91,7 @@ fun AuroraBackground(colors: List<Color>, playing: Boolean, modifier: Modifier =
     val breathe by t.animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(7_000), RepeatMode.Reverse), label = "breathe")
     val energy by animateFloatAsState(if (playing) 1f else 0.35f, tween(1200), label = "energy")
     val base = colors[0].darken(0.35f)
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
         drawRect(base)
         val w = size.width
         val h = size.height

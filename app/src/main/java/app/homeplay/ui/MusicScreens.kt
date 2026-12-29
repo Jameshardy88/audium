@@ -423,36 +423,15 @@ fun MixScreen(mix: app.homeplay.data.Mixes.Mix) {
 }
 
 @Composable
-private fun CollectionHeader(cover: String?, title: String, subtitle: String, meta: String, onSubtitle: (() -> Unit)?) {
-    Box {
-        ArtBackdrop(cover)
-        Column(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(top = 60.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Cover(cover, Modifier.fillMaxWidth(0.66f).aspectRatio(1f), corner = 12.dp, elevation = 24.dp)
-            Spacer(Modifier.height(20.dp))
-            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 24.dp).let { if (onSubtitle != null) it.clickable(onClick = onSubtitle) else it },
-            )
-            if (meta.isNotEmpty()) {
-                Text(meta.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-    }
-}
+private fun CollectionHeader(cover: String?, title: String, subtitle: String, meta: String, onSubtitle: (() -> Unit)?) =
+    PageHero(cover, title, subtitle, meta, onSubtitle = onSubtitle)
 
 @Composable
 private fun SongListBody(songs: List<Song>, numbered: Boolean, pinKey: String? = null) {
     val current = rememberSnap()?.mediaId
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Play", onClick = { Playback.playSongs(songs, 0) }, icon = Icons.Filled.PlayArrow, modifier = Modifier.weight(1f), enabled = songs.isNotEmpty())
+            PillButton("Play", onClick = { Playback.playSongs(songs, 0) }, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.weight(1f), enabled = songs.isNotEmpty())
             PillButton("Shuffle", onClick = { Playback.playSongs(songs, songs.indices.random(), shuffle = true) }, icon = Icons.Filled.Shuffle, modifier = Modifier.weight(1f), enabled = songs.isNotEmpty())
         }
         if (pinKey != null) KeepOnPhoneRow(pinKey, songs)
