@@ -10,6 +10,8 @@ class HomeplayApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        app.homeplay.data.EventLog.init(this)
+        app.homeplay.data.EventLog.watchCrashes()
         app.homeplay.data.PinnedMusic.syncSoon(this)
         runCatching { app.homeplay.data.OvernightDownloads.schedule(this) }
     }

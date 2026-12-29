@@ -782,4 +782,16 @@ class ScreenshotTest {
         val last = app.homeplay.ui.LastPlayed("music", "Get Lucky", "Daft Punk", "http://127.0.0.1:9/cover/c1", null, null)
         shot("home_tall") { app.homeplay.ui.HomeScreen(preview = d, previewLast = last) }
     }
+    @Test fun reportProblem() {
+        app.homeplay.data.EventLog.init(RuntimeEnvironment.getApplication())
+        app.homeplay.data.EventLog.clear()
+        listOf("Audium in the background", "Connection lost", "Waiting for audio from the server (no data for 5s)",
+            "Playback stopped: ERROR_CODE_IO_NETWORK_CONNECTION_FAILED SocketTimeoutException timeout", "Reconnecting in 2s (try 1)",
+            "Connection available", "Trying again (connection back)", "Audio flowing again after 41s", "Audium opened").forEach { app.homeplay.data.EventLog.add(it) }
+        shot("report_problem") { app.homeplay.ui.ReportProblemScreen() }
+    }
+
+    @Test fun backgroundCard() = shot("background_card") {
+        androidx.compose.foundation.layout.Column { androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(40.dp)); app.homeplay.ui.BackgroundCard(preview = true) }
+    }
 }

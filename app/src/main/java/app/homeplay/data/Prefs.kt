@@ -108,6 +108,11 @@ object Prefs {
         get() = bool("pinOnMobile", false)
         set(v) = putBool("pinOnMobile", v)
 
+    /** The "keep playing in the background" card on Home was dismissed, or its Tailscale step done. */
+    var batteryCardDone: Boolean
+        get() = bool("batteryCardDone", false)
+        set(v) = putBool("batteryCardDone", v)
+
     /** Open on Home (true) or on whichever tab was used last. */
     var startOnHome: Boolean
         get() = bool("startOnHome", true)

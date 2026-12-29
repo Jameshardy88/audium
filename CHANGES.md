@@ -1,7 +1,5 @@
-- New: Home tab, and Audium now opens on it.
-- Jump back in: a big card for whatever you last played, book, episode, song or station. One tap carries on where you stopped.
-- Carry On: one card each for your current book, your next podcast episode, today's Daily Mix and your last radio station.
-- Today: your daily goal ring, streak and this week's listening in one strip. Tap it for Stats.
-- Below that: new episodes, Want to Read, your Daily Mixes and albums to rediscover.
-- Home learns when you listen to what. If you usually have podcasts in the morning and books in the evening, those move to the front at those times, with a small note saying so.
-- Prefer to open on the tab you used last? Settings, then Appearance, then switch off Open on Home.
+- Fewer drop-outs: Audium now keeps up to 5 minutes of audio ready instead of about 50 seconds, so short losses of signal are never heard.
+- Reconnects by itself: if the connection to your NAS drops, books, podcasts and music now carry on from the same spot as soon as it comes back, trying for up to about 10 minutes. Before, only radio did this.
+- Long books save ahead from where you are, so a dead zone partway through a long chapter no longer stops playback.
+- Keep playing in the background: a one-off card on Home asks to switch off battery saving for Audium, then shows you where to do the same for Tailscale. You can also find both in Settings, then Playback.
+- Report a problem: Settings, then About. Audium keeps a short diary of stalls, lost connections, reconnects, pauses and crashes. It stays on your phone, with server addresses and passwords removed. Tap Share to send it.

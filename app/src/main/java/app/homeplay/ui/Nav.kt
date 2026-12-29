@@ -27,6 +27,7 @@ sealed interface Screen {
     data object UpNext : Screen
     data object PodcastSetup : Screen
     data object Downloads : Screen
+    data object ReportProblem : Screen
     data class SettingsPage(val id: String) : Screen
     data class NewEpisodes(val libraryId: String) : Screen
 

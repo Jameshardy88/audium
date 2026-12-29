@@ -181,6 +181,8 @@ private fun HomeBody(d: HomeData, previewLast: LastPlayed?) {
             )
         }
 
+        BackgroundCard()
+
         // 1. Jump back in
         if (last != null && last.title.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))

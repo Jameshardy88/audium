@@ -105,11 +105,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onStart() {
         super.onStart()
         app.homeplay.data.ServerStatus.start(this)
+        app.homeplay.data.EventLog.add("Audium opened")
         app.homeplay.data.AppScope.launch { app.homeplay.data.Updater.check() }
     }
 
     override fun onStop() {
         app.homeplay.data.ServerStatus.stop(this)
+        app.homeplay.data.EventLog.add("Audium in the background")
         super.onStop()
     }
 
@@ -244,6 +246,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.UpNext -> app.homeplay.ui.UpNextScreen()
         Screen.PodcastSetup -> app.homeplay.ui.PodcastSetupScreen()
         Screen.Home -> app.homeplay.ui.HomeScreen()
+        Screen.ReportProblem -> app.homeplay.ui.ReportProblemScreen()
         Screen.Downloads -> app.homeplay.ui.DownloadsScreen()
         is Screen.Stats -> app.homeplay.ui.StatsScreen(screen.section)
         Screen.SearchAll -> app.homeplay.ui.SearchAllScreen()

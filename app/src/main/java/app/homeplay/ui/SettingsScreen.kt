@@ -98,7 +98,7 @@ private val sections = listOf(
     Section("offline", "Downloads and offline", Icons.Filled.DownloadForOffline) { "Overnight downloads, no-signal, data use" },
     Section("cast", "Casting", Icons.Filled.Cast) { if (Prefs.castAbsUrl.isNotEmpty() || Prefs.castNdUrl.isNotEmpty()) "Home addresses set" else "Not set up" },
     Section("backup", "Backup and updates", Icons.Filled.SettingsBackupRestore) { "Version ${app.homeplay.BuildConfig.VERSION_NAME}" },
-    Section("about", "About", Icons.Filled.Info) { "Syncing, play history" },
+    Section("about", "About", Icons.Filled.Info) { "Report a problem, syncing, play history" },
 )
 
 @Composable
@@ -219,6 +219,16 @@ private fun PlaybackPage() {
     var smart by remember { mutableStateOf(Prefs.smartShuffle) }
     var lyrics by remember { mutableStateOf(Prefs.onlineLyrics) }
     Column {
+        GroupTitle("BACKGROUND PLAYBACK")
+        Group {
+            var first = true
+            BackgroundRows { label, value, onClick ->
+                if (!first) Divider()
+                first = false
+                NavRow(label, value, onClick = onClick)
+            }
+        }
+        GroupFooter("If audio cuts out when the screen is off, switch battery saving off for both Audium and Tailscale.")
         GroupTitle("BOOKS AND PODCASTS")
         Group {
             SwitchRow("Rewind a little after a pause", rewind, info = "Goes back 5 seconds if paused over a minute, 15 seconds over 10 minutes, or 30 seconds over an hour, so you don't lose the thread.") { rewind = it; Prefs.smartRewind = it }
@@ -437,7 +447,12 @@ private fun CastPage() {
 
 @Composable
 private fun AboutPage() {
+    val nav = LocalNav.current
     Column {
+        GroupTitle("HELP")
+        Group {
+            NavRow("Report a problem", "") { nav.push(Screen.ReportProblem) }
+        }
         GroupTitle("SYNCING")
         Group {
             InfoText("Your place in every book and podcast is saved to Audiobookshelf as you listen, so you can carry on in any app.")

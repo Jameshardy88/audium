@@ -20,7 +20,7 @@ import java.util.Collections
 /**
  * Downloads the rest of the current song and the next few songs in the queue onto
  * the phone while there is signal, so playback carries on through dead zones.
- * For books and podcasts it fetches the current file and the next one.
+ * For books and podcasts it fetches the current file (from where you are first) and the next one.
  * If the signal drops mid-download it tries again every 30 seconds.
  */
 class Prefetcher(
@@ -46,14 +46,32 @@ class Prefetcher(
         targetIds = ids
         if (targets.isEmpty()) return
 
+        // How far into the current file we are, so a long book saves ahead from here first.
+        val duration = player.duration
+        val fraction = if (duration > 0) (player.currentPosition.toDouble() / duration).coerceIn(0.0, 1.0) else 0.0
+
         job = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 var failed = false
-                for (item in targets) {
+                for ((n, item) in targets.withIndex()) {
                     if (!isActive) return@launch
                     val config = item.localConfiguration ?: continue
                     val scheme = config.uri.scheme
                     if (scheme != "http" && scheme != "https") continue // already a file on the phone
+                    val key = config.customCacheKey ?: config.uri.toString()
+                    val length = runCatching {
+                        androidx.media3.datasource.cache.ContentMetadata.getContentLength(factory.cache!!.getContentMetadata(key))
+                    }.getOrDefault(-1L)
+                    if (n == 0 && fraction > 0.02 && length > 0) {
+                        // Save from just before where you are to the end, before filling in the start.
+                        val from = (length * fraction).toLong() - 2_000_000L
+                        if (from > 0) {
+                            val ahead = CacheWriter(factory.createDataSourceForDownloading(), DataSpec.Builder().setUri(config.uri).setKey(config.customCacheKey).setPosition(from).build(), null, null)
+                            writers.add(ahead)
+                            try { ahead.cache() } catch (e: InterruptedIOException) { return@launch } catch (e: Exception) { failed = true } finally { writers.remove(ahead) }
+                            if (failed) continue
+                        }
+                    }
                     val spec = DataSpec.Builder()
                         .setUri(config.uri)
                         .setKey(config.customCacheKey)

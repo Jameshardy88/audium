@@ -76,6 +76,12 @@ class PlaybackService : MediaLibraryService() {
     // Radio reconnects
     private var radioRetries = 0
 
+    // ---------- Staying connected
+    private var reconnectTries = 0
+    private var waitingForNetwork = false
+    private var stallStartedAt = 0L
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
     // Car and headphones
     private var pausedByDisconnect = false
     private var disconnectedAt = 0L
@@ -91,8 +97,10 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val cacheFactory = AppCache.dataSourceFactory(this)
         val normal = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, cacheFactory))
+            .setLoadErrorHandlingPolicy(PatientRetries())
         // Live radio streams never end, so they skip the song cache.
         val live = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Net.client)))
+            .setLoadErrorHandlingPolicy(PatientRetries())
 
         exo = ExoPlayer.Builder(this)
             .setMediaSourceFactory(SplitSourceFactory(normal, live))
@@ -106,6 +114,13 @@ class PlaybackService : MediaLibraryService() {
             // Pause the moment audio would switch from the car or headphones to the phone speaker.
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Keep up to 5 minutes of audio ready (at least 2), so short drops in signal are never heard.
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(120_000, 300_000, 2_500, 5_000)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+            )
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
@@ -120,6 +135,14 @@ class PlaybackService : MediaLibraryService() {
         exo.addListener(prefetcher)
         listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                app.homeplay.data.EventLog.add((if (playWhenReady) "Play" else "Pause") + " (" + when (reason) {
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "you, or the car or headphones"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "another app took over the sound"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "headphones or car disconnected"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "remote control"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "reached the end"
+                    else -> "reason $reason"
+                } + ")")
                 if (!playWhenReady) {
                     userPausedAt = System.currentTimeMillis()
                     if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) markDisconnected()
@@ -148,7 +171,14 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
 
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+                    app.homeplay.data.EventLog.add("Paused for a moment while another app speaks")
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                noteStall(playbackState)
+                if (playbackState == Player.STATE_READY) { reconnectTries = 0; waitingForNetwork = false }
                 if (playbackState == Player.STATE_ENDED) {
                     saveProgress(finished = true)
                     removeFinishedDownload()
@@ -198,16 +228,8 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // Radio streams drop when signal does. Reconnect a few times before giving up.
-                val kind = player.currentMediaItem?.mediaMetadata?.extras?.getString(Items.KIND)
-                if (kind == "radio" && player.playWhenReady && radioRetries < 6) {
-                    radioRetries++
-                    scope.launch {
-                        delay(3_000L * radioRetries)
-                        player.prepare()
-                        player.play()
-                    }
-                }
+                app.homeplay.data.EventLog.add("Playback stopped: ${error.errorCodeName} ${error.cause?.javaClass?.simpleName.orEmpty()} ${error.message.orEmpty()}")
+                reconnect(error)
             }
         }
         exo.addListener(listener)
@@ -226,6 +248,7 @@ class PlaybackService : MediaLibraryService() {
         SleepTimer.onEnd = { player.pause() }
 
         watchAudioDevices()
+        watchNetwork()
 
         scope.launch {
             while (isActive) {
@@ -627,6 +650,73 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+    /**
+     * Something went wrong while playing. If it looks like a lost connection, carry on from the
+     * same spot: straight away when the phone's connection comes back, or else after a short wait,
+     * for up to about 10 minutes.
+     */
+    private fun reconnect(error: PlaybackException) {
+        if (!player.playWhenReady || player.mediaItemCount == 0) return
+        val network = error.errorCode in 2000..2999
+        val kind = player.currentMediaItem?.mediaMetadata?.extras?.getString(Items.KIND)
+        if (!network && kind != "radio") return
+        if (reconnectTries >= 12) {
+            app.homeplay.data.EventLog.add("Gave up reconnecting after $reconnectTries tries")
+            return
+        }
+        reconnectTries++
+        waitingForNetwork = true
+        val wait = listOf(2, 5, 10, 15, 30, 30, 60, 60, 90, 90, 120, 120)[reconnectTries - 1] * 1000L
+        app.homeplay.data.EventLog.add("Reconnecting in ${wait / 1000}s (try $reconnectTries)")
+        scope.launch {
+            delay(wait)
+            retryNow("timer")
+        }
+    }
+
+    private fun retryNow(why: String) {
+        if (!waitingForNetwork || !player.playWhenReady || player.playbackState != Player.STATE_IDLE) return
+        app.homeplay.data.EventLog.add("Trying again ($why)")
+        player.prepare()
+    }
+
+    /** Notes when audio stops arriving, and how long it took to come back. */
+    private fun noteStall(state: Int) {
+        val now = System.currentTimeMillis()
+        if (state == Player.STATE_BUFFERING && player.playWhenReady) {
+            if (stallStartedAt == 0L) {
+                stallStartedAt = now
+                scope.launch {
+                    delay(5_000)
+                    if (stallStartedAt != 0L && player.playbackState == Player.STATE_BUFFERING)
+                        app.homeplay.data.EventLog.add("Waiting for audio from the server (no data for 5s)")
+                }
+            }
+        } else if (stallStartedAt != 0L) {
+            val secs = (now - stallStartedAt) / 1000
+            if (secs >= 5) app.homeplay.data.EventLog.add("Audio flowing again after ${secs}s")
+            stallStartedAt = 0L
+        }
+    }
+
+    /** Watches the phone's connection, so a dropped stream picks up the moment it comes back. */
+    private fun watchNetwork() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch {
+                    app.homeplay.data.EventLog.add("Connection available")
+                    delay(1_500) // give Tailscale a moment to reconnect
+                    retryNow("connection back")
+                }
+            }
+            override fun onLost(network: android.net.Network) {
+                scope.launch { app.homeplay.data.EventLog.add("Connection lost") }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { netCallback = cb }
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = session?.player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
@@ -648,6 +738,7 @@ class PlaybackService : MediaLibraryService() {
             release()
         }
         session = null
+        netCallback?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         super.onDestroy()
     }
 
@@ -782,4 +873,18 @@ private class SplitSourceFactory(
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource =
         if (mediaItem.mediaId.startsWith("radio:")) live.createMediaSource(mediaItem) else normal.createMediaSource(mediaItem)
+}
+
+/**
+ * Keeps trying to fetch audio for about two minutes when the connection drops, instead of
+ * giving up after a few seconds. Errors that won't fix themselves (like a missing file) still stop straight away.
+ */
+private class PatientRetries : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+    override fun getMinimumLoadableRetryCount(dataType: Int) = 20
+
+    override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val base = super.getRetryDelayMsFor(info)
+        if (base == C.TIME_UNSET) return base
+        return minOf(1_000L * info.errorCount, 8_000L)
+    }
 }
