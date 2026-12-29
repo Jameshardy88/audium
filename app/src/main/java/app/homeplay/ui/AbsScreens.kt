@@ -230,7 +230,7 @@ private fun LibraryHome(
 ) {
     Loader(
         cacheKey = "libs-$mediaType",
-        load = { Abs.libraries(mediaType) },
+        skeleton = Skeleton.SHELVES, load = { Abs.libraries(mediaType) },
         error = { msg, retry ->
             Column {
                 if (offline.isNotEmpty()) {
@@ -298,7 +298,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
     val nav = LocalNav.current
     Loader(
         cacheKey = "books-home-$libraryId",
-        load = {
+        skeleton = Skeleton.SHELVES, load = {
             coroutineScope {
                 val shelves = async { Abs.personalized(libraryId) }
                 val filters = async { runCatching { Abs.filterData(libraryId) }.getOrNull() }
@@ -408,7 +408,7 @@ fun BookGridScreen(s: Screen.BookGrid) {
             }
         }
         item {
-            Loader("grid-${s.libraryId}-${s.filter}-$sort-$desc", load = { Abs.items(s.libraryId, s.filter, sort, desc) }) { list ->
+            Loader("grid-${s.libraryId}-${s.filter}-$sort-$desc", skeleton = Skeleton.GRID, load = { Abs.items(s.libraryId, s.filter, sort, desc) }) { list ->
                 if (list.isEmpty()) Message("Nothing here yet.")
                 else Column { list.chunked(cols).forEach { row -> BookGridRow(row, cols) } }
             }
@@ -456,7 +456,7 @@ fun SeriesListScreen(libraryId: String) {
     val cols = gridColumns()
     ScreenScaffold(title = "Series") {
         item {
-            Loader("series-$libraryId", load = { Abs.seriesList(libraryId) }) { list ->
+            Loader("series-$libraryId", skeleton = Skeleton.GRID, load = { Abs.seriesList(libraryId) }) { list ->
                 Column {
                     list.chunked(cols).forEach { row ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -474,7 +474,7 @@ fun SeriesListScreen(libraryId: String) {
 fun SeriesScreen(libraryId: String, series: AbsSeries) {
     ScreenScaffold(title = series.name, largeTitle = false) {
         item {
-            Loader("series-books-${series.id}", load = { Abs.seriesBooks(libraryId, series.id) }) { books ->
+            Loader("series-books-${series.id}", skeleton = Skeleton.GRID, load = { Abs.seriesBooks(libraryId, series.id) }) { books ->
                 val ctx = LocalContext.current
                 val scope = rememberCoroutineScope()
                 val lime = MaterialTheme.colorScheme.primary
@@ -609,7 +609,7 @@ fun AuthorListScreen(libraryId: String) {
     val nav = LocalNav.current
     ScreenScaffold(title = "Authors") {
         item {
-            Loader("authors-$libraryId", load = { Abs.authors(libraryId) }) { list ->
+            Loader("authors-$libraryId", skeleton = Skeleton.GRID, load = { Abs.authors(libraryId) }) { list ->
                 Column {
                     list.forEach { a ->
                         Row(
@@ -642,7 +642,7 @@ fun AuthorScreen(libraryId: String, author: AbsAuthor) {
     val cols = gridColumns()
     ScreenScaffold(title = author.name, largeTitle = false) {
         item {
-            Loader("author-${author.id}", load = { Abs.items(libraryId, Abs.filter("authors", author.id)) }) { list ->
+            Loader("author-${author.id}", skeleton = Skeleton.GRID, load = { Abs.items(libraryId, Abs.filter("authors", author.id)) }) { list ->
                 Column {
                     AuthorHero(author, list)
                     // Books grouped by series, in reading order, then everything else.
@@ -1041,7 +1041,7 @@ private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
     val ctx = LocalContext.current
     Loader(
         cacheKey = "pod-home-$libraryId",
-        load = {
+        skeleton = Skeleton.SHELVES, load = {
             coroutineScope {
                 runCatching { Abs.fixMissingPodcastCovers(libraryId) }
                 val shelves = async { runCatching { Abs.personalized(libraryId) }.getOrDefault(emptyList()) }

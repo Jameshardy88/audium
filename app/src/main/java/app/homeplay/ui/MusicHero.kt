@@ -102,6 +102,7 @@ fun HeroCard(
     val palette = rememberArtPalette(art) ?: if (art == null) colourFor(title).let { listOf(it, it, it.copy(alpha = 0.6f), it) }
         else listOf(Ink, LimeDeep, Color(0xFF1C1D22), Lime)
     val source = remember { MutableInteractionSource() }
+    val tile = rememberTravelKey()
     // On a narrow screen, or with large text, the cover gives up space so the words and button fit.
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val room = cfg.screenWidthDp / cfg.fontScale.coerceAtLeast(1f)
@@ -113,7 +114,7 @@ fun HeroCard(
             .heightIn(min = 212.dp)
             .pressScale(source, 0.97f)
             .clip(RoundedCornerShape(28.dp))
-            .clickable(interactionSource = source, indication = null, onClick = onOpen),
+            .clickable(interactionSource = source, indication = null) { Travel.book(tile, Travel.HEADER + tile); onOpen() },
     ) {
         AuroraBackground(palette, playing = true, modifier = Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.0f), Color.Black.copy(alpha = 0.35f)))))
@@ -124,7 +125,7 @@ fun HeroCard(
                     contentAlignment = Alignment.Center,
                 ) { Icon(fallbackIcon, null, tint = Color.White, modifier = Modifier.size(64.dp)) }
             } else {
-                Cover(art, Modifier.size(coverSize), corner = 16.dp, elevation = 24.dp)
+                Cover(art, Modifier.size(coverSize).travelSpot(tile, art, 16.dp), corner = 16.dp, elevation = 24.dp)
             }
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
@@ -265,7 +266,7 @@ fun PageHero(
         ) {
             Box(Modifier.fillMaxWidth(coverFraction).aspectRatio(1f), contentAlignment = Alignment.Center) {
                 if (palette != null) ArtGlow(palette[1], playing = true, modifier = Modifier.matchParentSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f })
-                Cover(cover, Modifier.fillMaxSize(), corner = 20.dp, elevation = 30.dp)
+                Cover(cover, Modifier.fillMaxSize().travelSpot(rememberHeaderKey(), cover, 20.dp), corner = 20.dp, elevation = 30.dp)
             }
             Spacer(Modifier.height(24.dp))
             Text(

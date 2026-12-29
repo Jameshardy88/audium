@@ -85,6 +85,7 @@ import app.homeplay.ui.PodcastSearchScreen
 import app.homeplay.ui.LovedSongsScreen
 import app.homeplay.ui.EqualizerScreen
 import app.homeplay.ui.RadioHome
+import app.homeplay.ui.Travel
 
 class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val notificationPermission =
@@ -124,12 +125,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 private val roots = listOf(Screen.Home, Screen.MusicHome, Screen.BooksHome, Screen.PodcastsHome, Screen.RadioHome)
 
 @Composable
-private fun App() {
+internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
     var tab by rememberSaveable {
         mutableIntStateOf(if (Prefs.startOnHome) 0 else Prefs.lastTab.coerceIn(0, 4))
     }
     val stacks = remember { roots.map { mutableStateListOf<Screen>(it) } }
     var nowPlaying by remember { mutableStateOf(false) }
+    // Whether the player's cover is gliding between small and full size this time. If not, the player slides.
+    var coverFlies by remember { mutableStateOf(false) }
     // A short message the first time each day the listening goal is reached.
     val goalCtx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -156,12 +159,12 @@ private fun App() {
     }
 
     BackHandler(enabled = nowPlaying || stack.size > 1) {
-        if (nowPlaying) nowPlaying = false else stack.removeAt(stack.lastIndex)
+        if (nowPlaying) { coverFlies = Travel.book(Travel.FULL, Travel.MINI); nowPlaying = false } else { Travel.bookReturn(); stack.removeAt(stack.lastIndex) }
     }
 
     val nav = Nav(
         push = { stack.add(it) },
-        pop = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
+        pop = { if (stack.size > 1) { Travel.bookReturn(); stack.removeAt(stack.lastIndex) } },
         canPop = stack.size > 1,
     )
 
@@ -181,7 +184,7 @@ private fun App() {
                 Column {
                     app.homeplay.ui.ServerBanner(onOpenSettings = { stack.add(Screen.SettingsPage("servers")) })
                     app.homeplay.ui.UpdateBanner()
-                    MiniPlayer(onOpen = { nowPlaying = true })
+                    MiniPlayer(onOpen = { coverFlies = Travel.book(Travel.MINI, Travel.FULL); nowPlaying = true }, player = player)
                     app.homeplay.ui.GlassTabBar(
                         tabs.map { (label, icon, _) -> app.homeplay.ui.TabSpec(label, icon) },
                         selected = tab,
@@ -204,6 +207,9 @@ private fun App() {
                             val sameTab = initialState.first == targetState.first
                             when {
                                 !sameTab -> fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                                // The cover is doing the moving, so the pages just fade past each other.
+                                Travel.booked != null && (hasHeader(targetState.third) || hasHeader(initialState.third)) ->
+                                    fadeIn(tween(260)) togetherWith fadeOut(tween(200))
                                 targetState.second > initialState.second ->
                                     slideInHorizontally(tween(280)) { it } togetherWith slideOutHorizontally(tween(280)) { -it / 4 }
                                 else ->
@@ -222,14 +228,19 @@ private fun App() {
 
         AnimatedVisibility(
             visible = nowPlaying,
-            enter = slideInVertically(tween(320)) { it },
-            exit = slideOutVertically(tween(260)) { it },
+            enter = if (coverFlies) fadeIn(tween(260)) else slideInVertically(tween(320)) { it },
+            exit = if (coverFlies) fadeOut(tween(260)) else slideOutVertically(tween(260)) { it },
         ) {
-            NowPlaying(onClose = { nowPlaying = false })
+            NowPlaying(onClose = { coverFlies = Travel.book(Travel.FULL, Travel.MINI); nowPlaying = false }, player = player)
         }
+
+        app.homeplay.ui.TravelOverlay()
     }
 }
 
+
+/** Pages with a big cover at the top that a tapped cover can travel to. */
+private fun hasHeader(s: Screen) = s is Screen.AlbumPage || s is Screen.PlaylistPage || s is Screen.MixPage || s is Screen.BookPage || s is Screen.PodcastPage
 
 @Composable
 private fun ScreenContent(screen: Screen) {

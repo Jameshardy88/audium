@@ -94,7 +94,7 @@ fun StatsScreen(start: String, preview: Stats.Data? = null) {
             RangePicker(range) { range = it }
         }
         item {
-            Loader("stats", load = { preview ?: Stats.load(ctx) }) { data ->
+            Loader("stats", skeleton = Skeleton.CARDS, load = { preview ?: Stats.load(ctx) }) { data ->
                 val v = remember(data, section, range) { Stats.View(data, section, range) }
                 StatsBody(v, data)
             }

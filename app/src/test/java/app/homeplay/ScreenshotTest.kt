@@ -84,7 +84,8 @@ abstract class ScreenshotTest(private val shard: Int) {
     val split = org.junit.rules.TestRule { base, desc ->
         object : org.junit.runners.model.Statement() {
             override fun evaluate() {
-                org.junit.Assume.assumeTrue((desc.methodName.hashCode() and 0x7fffffff) % 3 == shard)
+                if (shard >= 0) org.junit.Assume.assumeTrue((desc.methodName.hashCode() and 0x7fffffff) % 3 == shard)
+                else org.junit.Assume.assumeTrue(desc.methodName.startsWith("travel_"))
                 base.evaluate()
             }
         }
@@ -837,6 +838,14 @@ abstract class ScreenshotTest(private val shard: Int) {
     @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_settings() { tight(); settings() }
     @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_stats() { tight(); statsAll() }
     @Test @Config(qualifiers = "w340dp-h1500dp-night-xhdpi") fun tight_albumPage() { tight(); albumPage() }
+
+    // Placeholder shapes while a page loads.
+    @Test fun skeletons() = shot("skeletons") {
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+            app.homeplay.ui.ScreenScaffold("Music") { item { app.homeplay.ui.SkeletonPage(app.homeplay.ui.Skeleton.SHELVES) } }
+        }
+    }
+    @Test fun skeletonsRows() = shot("skeletons_rows") { app.homeplay.ui.ScreenScaffold("New Episodes") { item { app.homeplay.ui.SkeletonPage(app.homeplay.ui.Skeleton.ROWS) } } }
 }
 
 class ScreenshotTestA : ScreenshotTest(0)

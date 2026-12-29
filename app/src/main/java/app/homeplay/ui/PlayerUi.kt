@@ -240,7 +240,7 @@ fun MiniPlayer(onOpen: () -> Unit, player: Player? = Playback.controller) {
         CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides onBg) {
             Column {
                 Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(s.art, Modifier.size(48.dp).graphicsLayer { translationX = swipeAnim * 0.5f }, corner = 12.dp, elevation = 6.dp)
+                    Cover(s.art, Modifier.size(48.dp).travelSpot(Travel.MINI, s.art, 12.dp).graphicsLayer { translationX = swipeAnim * 0.5f }, corner = 12.dp, elevation = 6.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { translationX = swipeAnim; alpha = 1f - (kotlin.math.abs(swipeAnim) / 600f).coerceIn(0f, 0.6f) }) {
                         Text(s.title, maxLines = 1, style = MaterialTheme.typography.titleSmall, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 3000))
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -405,7 +405,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                     ArtGlow(animated[1], s.playWhenReady, Modifier.matchParentSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f })
                     Cover(
                         s.art,
-                        Modifier.fillMaxSize().graphicsLayer {
+                        Modifier.fillMaxSize().travelSpot(Travel.FULL, s.art, 22.dp) { if (c.playWhenReady) 1f else 0.82f }.graphicsLayer {
                             scaleX = artScale; scaleY = artScale
                             translationX = swipeAnim
                             rotationZ = swipeAnim / 60f

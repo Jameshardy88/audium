@@ -122,7 +122,7 @@ IconButton(onClick = { nav.push(Screen.Stats("music")) }) { Icon(Icons.Filled.Ba
         item {
             Loader(
                 cacheKey = "music-home",
-                load = {
+                skeleton = Skeleton.SHELVES, load = {
                     coroutineScope {
                         val newest = async { Navidrome.albums("newest", 20) }
                         val recent = async { runCatching { Navidrome.albums("recent", 20) }.getOrDefault(emptyList()) }
@@ -193,7 +193,7 @@ fun AlbumListScreen(title: String, type: String) {
     val cols = gridColumns()
     ScreenScaffold(title = title) {
         item {
-            Loader("albums-$type", load = { Navidrome.albums(type) }) { albums ->
+            Loader("albums-$type", skeleton = Skeleton.GRID, load = { Navidrome.albums(type) }) { albums ->
                 Column { albums.chunked(cols).forEach { row -> AlbumGridRow(row, cols) { nav.push(Screen.AlbumPage(it)) } } }
             }
         }
@@ -206,7 +206,7 @@ fun GenreAlbumsScreen(genre: String) {
     val cols = gridColumns()
     ScreenScaffold(title = genre, largeTitle = false) {
         item {
-            Loader("genre-$genre", load = { Navidrome.albumsByGenre(genre) }) { albums ->
+            Loader("genre-$genre", skeleton = Skeleton.GRID, load = { Navidrome.albumsByGenre(genre) }) { albums ->
                 Column {
                     CollectionBanner(genre, albums.take(3).map { Navidrome.coverUrl(it.coverArt, 400) }, "${albums.size} album${if (albums.size == 1) "" else "s"}")
                     Spacer(Modifier.height(6.dp))
@@ -414,7 +414,7 @@ fun PlaylistsScreen() {
     val cols = gridColumns()
     ScreenScaffold(title = "Playlists") {
         item {
-            Loader("playlists", load = { Navidrome.playlists() }) { lists ->
+            Loader("playlists", skeleton = Skeleton.GRID, load = { Navidrome.playlists() }) { lists ->
                 if (lists.isEmpty()) {
                     Message("No playlists yet. Make one in Navidrome and it will show up here.")
                 } else {

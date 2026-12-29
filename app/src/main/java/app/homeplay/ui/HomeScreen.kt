@@ -144,7 +144,7 @@ fun HomeScreen(preview: HomeData? = null, previewLast: LastPlayed? = null) {
         },
     ) {
         item {
-            Loader("home", load = { preview ?: loadHome(ctx) }) { d -> HomeBody(d, previewLast) }
+            Loader("home", skeleton = Skeleton.SHELVES, load = { preview ?: loadHome(ctx) }) { d -> HomeBody(d, previewLast) }
         }
     }
 }

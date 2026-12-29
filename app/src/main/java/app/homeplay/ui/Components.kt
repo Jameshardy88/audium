@@ -106,7 +106,8 @@ fun <T> Loader(
     cacheKey: String,
     load: suspend () -> T,
     error: (@Composable (String, () -> Unit) -> Unit)? = null,
-    loading: @Composable () -> Unit = { CenteredSpinner() },
+    skeleton: Skeleton = Skeleton.ROWS,
+    loading: @Composable () -> Unit = { SkeletonPage(skeleton) },
     content: @Composable (T) -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -126,10 +127,17 @@ fun <T> Loader(
             if (!hadCache) value = Load.Err(e.message ?: e.javaClass.simpleName)
         }
     }
+    val shownStraightAway = remember { state is Load.Ok }
     when (val s = state) {
         is Load.Loading -> loading()
         is Load.Err -> if (error != null) error(s.message) { attempt++ } else ErrorState(s.message) { attempt++ }
-        is Load.Ok -> content(s.value)
+        is Load.Ok -> {
+            // The first time, the real thing fades in over the placeholder shapes. After that it's instant.
+            val wasLoading = remember { !shownStraightAway }
+            val fade = remember { androidx.compose.animation.core.Animatable(if (wasLoading) 0f else 1f) }
+            if (wasLoading) androidx.compose.runtime.LaunchedEffect(Unit) { fade.animateTo(1f, androidx.compose.animation.core.tween(260)) }
+            Column(Modifier.graphicsLayer { alpha = fade.value }) { content(s.value) }
+        }
     }
 }
 
@@ -243,7 +251,7 @@ fun ScreenScaffold(
     }
     val barAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "bar")
     val bg = MaterialTheme.colorScheme.background
-    val pageAnim = remember { PageAnim(android.os.SystemClock.uptimeMillis()) }
+    val pageAnim = remember { PageAnim(if (Travel.booked != null) 0L else android.os.SystemClock.uptimeMillis()) }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalPageAnim provides pageAnim) {
     Box(Modifier.fillMaxSize().background(bg)) {
@@ -410,11 +418,14 @@ fun CoverTile(
     onPlay: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Column(Modifier.width(width).easeIn().clickable(onClick = onClick)) {
+    val tile = rememberTravelKey()
+    // Round faces open pages with a different layout, so only square covers travel.
+    val go = { if (!circle) Travel.book(tile, Travel.HEADER + tile); onClick() }
+    Column(Modifier.width(width).easeIn().clickable(onClick = go)) {
         Box {
             Cover(
                 url,
-                Modifier.fillMaxWidth().aspectRatio(1f),
+                Modifier.fillMaxWidth().aspectRatio(1f).then(if (circle) Modifier else Modifier.travelSpot(tile, url, 14.dp)),
                 shape = if (circle) CircleShape else RoundedCornerShape(14.dp),
                 elevation = if (circle) 0.dp else 6.dp,
             )

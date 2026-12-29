@@ -1,4 +1,3 @@
-- Stats: your listening time and the chart now come first. Week, Month, Year and All are one neat control, with the daily goal and year in review underneath.
-- Calmer colours: lime is now kept for the main action on a page. Play and Add buttons in lists are quieter, and shortcuts such as All Books no longer look switched on.
-- Large text and narrow screens: buttons on the big cards no longer split over two lines, and Settings descriptions are no longer cut off.
-- Dates on the Stats chart are no longer clipped.
+- Covers now travel: tap an album, playlist, book or show and its cover glides into place on the next page, then back to where it was when you leave.
+- The small player's cover grows into the full player, and shrinks back when you close it.
+- While a page loads you see its soft outline instead of a spinner, so nothing jumps when it arrives.
