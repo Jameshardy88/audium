@@ -1,5 +1,14 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.lazy.items
@@ -90,6 +99,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
 
 // ---------------------------------------------------------------- Radio tab
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun RadioHome() {
     val nav = LocalNav.current
@@ -181,22 +191,55 @@ IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.Ba
     if (adding) {
         var name by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("") }
-        AlertDialog(
+        androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = { adding = false },
-            title = { Text("Add a station") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Paste the station's stream link. You can usually find it on the station's website.", style = MaterialTheme.typography.bodySmall)
-                    TextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                    TextField(url, { url = it }, label = { Text("Stream link") }, singleLine = true)
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            dragHandle = {
+                Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)))
+            },
+        ) {
+            SheetTitle("Add a station", "Paste the station's stream link. It's usually on the station's website, often ending in .mp3, .aac or .m3u8.")
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetField(name, { name = it }, "Station name", Icons.Filled.Radio)
+                SheetField(url, { url = it.trim() }, "Stream link", Icons.Filled.Link, KeyboardType.Uri)
+                val ok = url.startsWith("http")
+                if (url.isNotEmpty() && !ok) Text("The link should start with http:// or https://", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton("Try it", onClick = {
+                        Playback.playStation(Station("try:${url.hashCode()}", name.ifBlank { "New station" }, url, "", "", "", false))
+                    }, icon = Icons.Filled.PlayArrow, enabled = ok, modifier = Modifier.weight(1f))
+                    PillButton("Add", onClick = { Radio.addCustom(name, url); adding = false }, icon = Icons.Filled.Add, primary = true, enabled = ok, modifier = Modifier.weight(1f))
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = url.startsWith("http"), onClick = { Radio.addCustom(name, url); adding = false }) { Text("Add") }
-            },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } },
-        )
+            }
+            Spacer(Modifier.navigationBarsPadding().height(20.dp))
+        }
     }
+}
+
+/** A rounded text box for sheets, with an icon. */
+@Composable
+internal fun SheetField(value: String, onChange: (String) -> Unit, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, keyboard: KeyboardType = KeyboardType.Text) {
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        leadingIcon = { Icon(icon, null) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
+        shape = RoundedCornerShape(18.dp),
+        colors = TextFieldDefaults.colors(
+            cursorColor = MaterialTheme.colorScheme.primary,
+            focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** A station as a big rounded tile: logo on a glow of its own colours, live badge while playing. */
@@ -380,12 +423,21 @@ fun PodcastSearchScreen() {
             item {
                 Loader("charts-$genre", load = { app.homeplay.data.PodcastCharts.top(genre) }) { list ->
                     Column {
-                        Text(
-                            "UK top ${list.size} on Apple Podcasts. Tap Add and the show goes into your Audiobookshelf library, with new episodes downloading to your NAS automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                        )
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.TrendingUp, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("UK top ${list.size}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                                Text("Tap Add and new episodes download to your NAS by themselves.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         list.forEachIndexed { i, p -> PodcastResultRow(p, rank = i + 1) }
                         Spacer(Modifier.height(40.dp))
                     }
@@ -393,9 +445,10 @@ fun PodcastSearchScreen() {
             }
             return@ScreenScaffold
         }
-        error?.let { e -> item { Message(e) } }
+        error?.let { e -> item { ErrorState(e) { val q = query; query = ""; query = q } } }
         val r = results
         if (r == null && error == null) item { CenteredSpinner() }
+        if (r != null && r.isEmpty()) item { Message("Nothing found for \"$query\". Try the show's name, or fewer words.", icon = Icons.Filled.Search, title = "No shows found") }
         r?.forEach { p -> item(key = p.feedUrl) { PodcastResultRow(p) } }
     }
 }
@@ -411,12 +464,17 @@ private fun PodcastResultRow(p: PodcastResult, rank: Int = 0) {
     val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (rank > 0) {
-            Text("$rank", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(30.dp))
+            Text(
+                "$rank",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (rank <= 3) FontWeight.ExtraBold else FontWeight.Medium),
+                color = if (rank <= 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(32.dp),
+            )
         }
-        Cover(p.cover, Modifier.size(64.dp), corner = 10.dp)
+        Cover(p.cover, Modifier.size(68.dp), corner = 14.dp, elevation = 6.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(p.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(p.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(p.genres.firstOrNull(), p.episodeCount.takeIf { it > 0 }?.let { "$it episodes" }).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -448,14 +506,21 @@ private fun PodcastResultRow(p: PodcastResult, rank: Int = 0) {
                 }
             },
             shape = RoundedCornerShape(50),
-            color = if (done) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primary,
-            contentColor = if (done) MaterialTheme.colorScheme.primary else Color.White,
+            color = if (done) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primary,
+            contentColor = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
         ) {
-            Text(
-                when { done -> "Added"; addingFeed == p.feedUrl -> "Adding…"; else -> "Add" },
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    done -> Icon(Icons.Filled.Check, null, modifier = Modifier.size(16.dp))
+                    addingFeed == p.feedUrl -> PlayingBars(MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp), true)
+                    else -> Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    when { done -> "Added"; addingFeed == p.feedUrl -> "Adding"; else -> "Add" },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                )
+            }
         }
     }
 }

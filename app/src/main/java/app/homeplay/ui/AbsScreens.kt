@@ -235,7 +235,7 @@ private fun LibraryHome(
                     ShelfHeader("On This Phone")
                     TileRow(offline) { BookTile(it, showPlay = !it.isPodcast) }
                 }
-                Message("Can't reach Audiobookshelf right now.\n$msg", "Try again", retry)
+                ErrorState("Can't reach Audiobookshelf right now. $msg", retry)
             }
         },
     ) { libs: List<AbsLibrary> ->

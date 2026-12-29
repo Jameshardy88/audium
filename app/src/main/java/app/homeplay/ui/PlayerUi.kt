@@ -177,7 +177,8 @@ private fun snap(p: Player): Snap? {
 
 @Composable
 fun rememberSnap(c: Player? = Playback.controller): Snap? {
-    val s by produceState<Snap?>(null, c) {
+    // Read the state straight away, so the first frame already knows what's playing.
+    val s by produceState<Snap?>(remember(c) { c?.let { runCatching { snap(it) }.getOrNull() } }, c) {
         if (c == null) {
             value = null
             return@produceState
@@ -286,7 +287,9 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
     val c = player
     val s = rememberSnap(c)
     if (s == null || c == null) {
-        LaunchedEffect(Unit) { onClose() }
+        // Only give up if there's still nothing playing after a moment; the details can take a frame to arrive.
+        LaunchedEffect(Unit) { delay(800); onClose() }
+        Box(Modifier.fillMaxSize().background(Ink))
         return
     }
 

@@ -1,5 +1,17 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.PlayCircle
@@ -150,8 +162,12 @@ private fun ServersPage() {
         var user by remember { mutableStateOf(Prefs.absUser) }
         var pass by remember { mutableStateOf(Prefs.absPass) }
         var status by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            if (Prefs.absConfigured && status.isEmpty()) { status = "Checking…"; status = try { Abs.test(); "Connected ✓" } catch (e: Exception) { "Couldn't connect: ${e.message}" } }
+        }
         ServerGroup(
             title = "AUDIOBOOKSHELF · BOOKS AND PODCASTS",
+            name = "Audiobookshelf", what = "Books and podcasts", icon = Icons.AutoMirrored.Filled.MenuBook,
             url = url, onUrl = { url = it }, urlHint = "http://my-nas:13378",
             user = user, onUser = { user = it },
             pass = pass, onPass = { pass = it },
@@ -167,8 +183,12 @@ private fun ServersPage() {
         var nUser by remember { mutableStateOf(Prefs.ndUser) }
         var nPass by remember { mutableStateOf(Prefs.ndPass) }
         var nStatus by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            if (Prefs.ndConfigured && nStatus.isEmpty()) { nStatus = "Checking…"; nStatus = try { Navidrome.test(); "Connected ✓" } catch (e: Exception) { "Couldn't connect: ${e.message}" } }
+        }
         ServerGroup(
             title = "NAVIDROME · MUSIC",
+            name = "Navidrome", what = "Music", icon = Icons.Filled.MusicNote,
             url = nUrl, onUrl = { nUrl = it }, urlHint = "http://my-nas:4533",
             user = nUser, onUser = { nUser = it },
             pass = nPass, onPass = { nPass = it },
@@ -552,13 +572,52 @@ private fun GroupField(
 @Composable
 private fun ServerGroup(
     title: String,
+    name: String, what: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
     url: String, onUrl: (String) -> Unit, urlHint: String,
     user: String, onUser: (String) -> Unit,
     pass: String, onPass: (String) -> Unit,
     status: String,
     onSave: () -> Unit,
 ) {
+    val lime = MaterialTheme.colorScheme.primary
     GroupTitle(title)
+    // Header card: which server, and whether it's reachable right now.
+    Row(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(lime.copy(alpha = if (status.startsWith("Connected")) 0.14f else 0f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 0f), radius = 600f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = lime, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+            Text(what, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val (label, on) = when {
+            url.isBlank() -> "Not set up" to false
+            status.startsWith("Connected") -> "Connected" to true
+            status.startsWith("Checking") -> "Checking" to false
+            status.isNotEmpty() -> "Not connected" to false
+            else -> "Saved" to false
+        }
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (on) lime.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = if (on) lime else if (label == "Not connected") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (label == "Checking") PlayingBars(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(12.dp), true)
+                else Box(Modifier.size(8.dp).clip(CircleShape).background(LocalContentColor.current))
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+            }
+        }
+    }
     Group {
         GroupField("Server address", url, onUrl, urlHint, keyboard = KeyboardType.Uri)
         HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -567,7 +626,23 @@ private fun ServerGroup(
         GroupField("Password", pass, onPass, password = true, keyboard = KeyboardType.Password)
     }
     Spacer(Modifier.height(10.dp))
-    PillButton("Save and Test", onClick = onSave, primary = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-    if (status.isNotEmpty()) GroupFooter(status)
+    PillButton("Save and Test", onClick = onSave, primary = true, icon = Icons.Filled.Sync, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+    if (status.startsWith("Couldn't")) {
+        val raw = status.removePrefix("Couldn't connect: ")
+        val nice = friendlyError(raw)
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)).padding(14.dp),
+        ) {
+            Icon(Icons.Filled.CloudOff, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(nice, style = MaterialTheme.typography.bodyMedium)
+                if (nice != raw) Text(raw, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    } else if (status.startsWith("Connected")) {
+        GroupFooter("Connected. Everything's working.")
+    }
 }
 

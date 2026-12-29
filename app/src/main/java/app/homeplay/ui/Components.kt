@@ -1,5 +1,7 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.CloudOff
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
@@ -125,7 +127,7 @@ fun <T> Loader(
     }
     when (val s = state) {
         is Load.Loading -> loading()
-        is Load.Err -> if (error != null) error(s.message) { attempt++ } else Message(s.message, "Try again") { attempt++ }
+        is Load.Err -> if (error != null) error(s.message) { attempt++ } else ErrorState(s.message) { attempt++ }
         is Load.Ok -> content(s.value)
     }
 }
@@ -133,23 +135,83 @@ fun <T> Loader(
 @Composable
 fun CenteredSpinner() {
     Box(Modifier.fillMaxWidth().padding(64.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+        PlayingBars(MaterialTheme.colorScheme.primary, Modifier.size(28.dp), true)
     }
 }
 
+/** Turns a raw network error into plain words. */
+fun friendlyError(raw: String): String {
+    val m = raw.lowercase()
+    return when {
+        "unable to resolve host" in m || "unknownhost" in m || "no address associated" in m || "name or service not known" in m ->
+            "Can't find your server. Check Tailscale is switched on."
+        "failed to connect" in m || "econnrefused" in m || "timeout" in m || "timed out" in m || "connection reset" in m ->
+            "Your server isn't answering. Check Tailscale is on and the NAS is running."
+        "401" in m || "unauthorized" in m || "wrong username" in m || "password" in m ->
+            "Wrong username or password."
+        "not set up" in m || "no server" in m -> "This server isn't set up yet. Add it in Settings."
+        else -> raw
+    }
+}
+
+/** A friendly "couldn't load" panel with the real error in small print and a Try again button. */
 @Composable
-fun Message(text: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+fun ErrorState(raw: String, onRetry: () -> Unit) {
+    val nice = friendlyError(raw)
+    Message(
+        nice,
+        "Try again",
+        icon = Icons.Filled.CloudOff,
+        title = "Couldn't load this",
+        detail = raw.takeIf { it != nice },
+        onAction = onRetry,
+    )
+}
+
+@Composable
+fun Message(
+    text: String,
+    actionLabel: String? = null,
+    icon: ImageVector? = null,
+    title: String? = null,
+    detail: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val lime = MaterialTheme.colorScheme.primary
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (icon != null) {
+            Box(Modifier.size(110.dp).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(lime.copy(alpha = 0.2f), Color.Transparent))), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(60.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = lime, modifier = Modifier.size(28.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (title != null) {
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+        }
         Text(
             text,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (detail != null) {
+            Text(
+                detail,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(16.dp))
             PillButton(text = actionLabel, onClick = onAction, primary = true)

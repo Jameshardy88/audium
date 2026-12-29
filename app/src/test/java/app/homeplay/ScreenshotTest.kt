@@ -669,4 +669,15 @@ class ScreenshotTest {
         ))
         shot("album_page_tall") { AlbumScreen(albums[0]) }
     }
+
+    @Test fun settingsServers() {
+        app.homeplay.data.Prefs.absUrl = "http://arrakis:13378"; app.homeplay.data.Prefs.absUser = "james"
+        shot("settings_servers") { app.homeplay.ui.SettingsPageScreen("servers") }
+    }
+
+    @Test fun errorState() = shot("error_state") {
+        app.homeplay.ui.ScreenScaffold(title = "Books") {
+            item { app.homeplay.ui.Loader<String>("fail-x", load = { throw java.net.UnknownHostException("Unable to resolve host \"arrakis\": No address associated with hostname") }) { } }
+        }
+    }
 }

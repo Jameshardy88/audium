@@ -1,3 +1,6 @@
-- New look, part 13: album pages and lyrics.
-- Album pages: the year, number of songs and total time under the title. Songs by the album's own artist just show their length on the right, so the list is cleaner. A details strip at the end shows when it came out, the songs, length and genre, followed by a "More by" shelf of the artist's other releases.
-- Lyrics: the line being sung now fills in from left to right as it's sung, like karaoke. A button at the end of the lyrics switches the text between small, medium and large, and remembers your choice. A small cover sits beside the song title while lyrics are showing. Lyrics you've already opened for a song now appear straight away.
+- Fixed: tapping the mini player sometimes opened the full player and closed it again straight away.
+- New look, part 14: the last older screens.
+- Find Podcasts: bolder chart list with the top three in lime, larger covers, and Add buttons that show a tick once added. A "No shows found" message when a search finds nothing.
+- Servers in Settings: each server has a card showing whether it's connected right now. Connection problems are explained in plain words, such as "Check Tailscale is switched on".
+- Adding a radio station by link now opens a sheet with a "Try it" button, so you can check the stream plays before adding it.
+- "Couldn't load" messages across the app are clearer, with a Try again button.
