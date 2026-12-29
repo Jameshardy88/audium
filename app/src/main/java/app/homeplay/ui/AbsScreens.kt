@@ -1,5 +1,11 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.layout.PaddingValues
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -806,8 +812,18 @@ private fun PodcastBody(d: AbsDetail) {
     val dateFormat = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
     val playingId = rememberSnap()?.mediaId
 
+    val lime = MaterialTheme.colorScheme.primary
+    var filter by rememberSaveable(d.item.id) { mutableStateOf("All") }
     Column {
         val latest = d.episodes.firstOrNull()
+        val unplayedCount = d.episodes.count { Abs.progress[Abs.progressKey(d.item.id, it.id)]?.isFinished != true }
+        Text(
+            "${d.episodes.size} episode${if (d.episodes.size == 1) "" else "s"}" + if (unplayedCount > 0) " · $unplayedCount unplayed" else " · all played",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            textAlign = TextAlign.Center,
+        )
         if (latest != null) {
             PillButton(
                 "Latest Episode",
@@ -819,63 +835,101 @@ private fun PodcastBody(d: AbsDetail) {
         }
         if (d.description.isNotBlank()) {
             var expanded by remember { mutableStateOf(false) }
-            Text(
-                HtmlCompat.fromHtml(d.description, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
+            Column(Modifier.clickable { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                Text(
+                    HtmlCompat.fromHtml(d.description, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(if (expanded) "Less" else "More", style = MaterialTheme.typography.labelLarge, color = lime, modifier = Modifier.padding(top = 4.dp))
+            }
         }
         ShelfHeader("Episodes")
-        d.episodes.forEach { ep ->
+        val filters = listOf("All", "Unplayed", "In progress", "On phone")
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+            items(filters) { f -> Chip(f, filter == f) { filter = f } }
+        }
+        val shown = d.episodes.filter { ep ->
+            val p = Abs.progress[Abs.progressKey(d.item.id, ep.id)]
+            when (filter) {
+                "Unplayed" -> p?.isFinished != true
+                "In progress" -> p != null && !p.isFinished && p.progress > 0.005
+                "On phone" -> Downloads.state(ctx, d.item.id, ep.ino, ep.ext) == DlState.Done
+                else -> true
+            }
+        }
+        if (shown.isEmpty()) {
+            Text(
+                when (filter) { "Unplayed" -> "You've played every episode."; "In progress" -> "Nothing half-finished."; "On phone" -> "No episodes saved on this phone."; else -> "No episodes yet." },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+            )
+        }
+        shown.forEach { ep ->
             val key = Abs.progressKey(d.item.id, ep.id)
             val p = Abs.progress[key]
             val state = remember(tick, ep.id) { Downloads.state(ctx, d.item.id, ep.ino, ep.ext) }
             val playing = playingId == "absp:${d.item.id}:${ep.id}"
+            val played = p?.isFinished == true
             Column(
-                Modifier.fillMaxWidth()
+                Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(if (playing) lime.copy(alpha = 0.10f) else Color.Transparent)
                     .clickable { Playback.playEpisode(ctx, d, ep, Playback.resumePosition(key, p)) }
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {
                 if (ep.publishedAt > 0) {
-                    Text(dateFormat.format(Date(ep.publishedAt)).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        dateFormat.format(Date(ep.publishedAt)).uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold),
+                        color = if (playing) lime else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Text(
                     ep.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = when { playing -> lime; played -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f); else -> MaterialTheme.colorScheme.onSurface },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 3.dp),
+                    modifier = Modifier.padding(vertical = 4.dp),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.primary) {
-                        Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (playing) Icons.Filled.Equalizer else Icons.Filled.PlayArrow, null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (playing) lime else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (playing) MaterialTheme.colorScheme.onPrimary else if (played) MaterialTheme.colorScheme.onSurfaceVariant else lime,
+                    ) {
+                        Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (playing) PlayingBars(MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp), rememberSnap()?.playWhenReady == true)
+                            else Icon(if (played) Icons.Filled.Check else Icons.Filled.PlayArrow, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
                                 when {
-                                    p?.isFinished == true -> "Played"
+                                    played -> "Played"
                                     p != null && p.progress > 0.005 -> "${fmtLong(ep.duration * (1 - p.progress))} left"
                                     else -> fmtLong(ep.duration)
                                 },
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             )
                         }
                     }
-                    if (p != null && !p.isFinished && p.progress > 0.005) {
+                    if (p != null && !played && p.progress > 0.005) {
                         Spacer(Modifier.width(10.dp))
-                        ThinProgress(p.progress.toFloat(), Modifier.width(60.dp))
+                        Box(Modifier.width(56.dp).height(4.dp).clip(CircleShape).background(lime.copy(alpha = 0.18f))) {
+                            Box(Modifier.fillMaxWidth(p.progress.toFloat().coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(lime))
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     UpNextButton(UpNext.Entry(d.item.id, ep.id, ep.title, d.item.title, ep.duration))
                     when (state) {
                         DlState.Done -> IconButton(onClick = { Downloads.deleteFile(ctx, d.item.id, ep.ino, ep.ext) }) {
-                            Icon(Icons.Filled.DownloadDone, "Saved on phone, tap to remove", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.DownloadDone, "Saved on phone, tap to remove", tint = lime)
                         }
-                        is DlState.Active -> CircularProgressIndicator(progress = { state.fraction }, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                        is DlState.Active -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(progress = { state.fraction }, strokeWidth = 2.dp, color = lime, trackColor = lime.copy(alpha = 0.18f), modifier = Modifier.size(22.dp))
+                        }
                         DlState.None -> IconButton(onClick = {
                             scope.launch {
                                 runCatching { Downloads.download(ctx, d.item.id, listOf(DlFile(ep.ino, ep.ext, ep.title))) }
@@ -887,7 +941,7 @@ private fun PodcastBody(d: AbsDetail) {
                     }
                 }
             }
-            HorizontalDivider(Modifier.padding(start = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
         }
+        Spacer(Modifier.height(24.dp))
     }
 }

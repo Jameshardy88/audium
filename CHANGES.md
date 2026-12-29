@@ -1,3 +1,3 @@
-- New look, part 8: Search and Up Next.
-- Search: your recent searches show before you type (tap one to search again, or clear them). Results open with a big Top Result card in the colours of its artwork, and buttons along the top let you show only Books, Podcasts, Music or Radio. A thin lime line shows while it's searching, and there's an X to clear the box.
-- Up Next: a summary card with the total listening time in lime, the next episode highlighted, numbered rows and smaller move buttons.
+- New look, part 9: New Episodes and podcast show pages.
+- New Episodes: a summary card with how many are new and how long they'd take, plus a Play all button (the rest go into Up Next). Episodes are grouped into Today, This week, This month and Earlier, each with a big lime play button. Swipe an episode left to mark it played.
+- Show pages: an episode count with how many are unplayed, a More/Less button on the description, and buttons to show only Unplayed, In progress or On phone episodes. The episode playing now is highlighted with bouncing bars, played ones are dimmed with a tick, and half-played ones show a lime progress bar.

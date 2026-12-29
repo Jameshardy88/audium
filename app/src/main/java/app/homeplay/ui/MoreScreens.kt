@@ -1,5 +1,13 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.key
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.TextButton
@@ -339,46 +347,140 @@ fun NewEpisodesScreen(libraryId: String) {
                 Abs.recentEpisodes(libraryId)
             }) { all ->
                 val list = unplayed(all).filter { it.episode.id !in hidden }
+                val lime = MaterialTheme.colorScheme.primary
                 Column {
-                    if (list.isEmpty()) Message("You're all caught up. New episodes from your shows will appear here.")
-                    list.forEach { ref ->
-                        val p = Abs.progress[Abs.progressKey(ref.item.id, ref.episode.id)]
+                    if (list.isEmpty()) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(120.dp).background(Brush.radialGradient(listOf(lime.copy(alpha = 0.22f), Color.Transparent))), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.TaskAlt, null, tint = lime, modifier = Modifier.size(30.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text("All caught up", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                            Text("New episodes from your shows will appear here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        }
+                    } else {
+                        // Summary card with Play all
                         Row(
-                            Modifier.fillMaxWidth().clickable { nav.push(Screen.PodcastPage(ref.item)) }.padding(start = 20.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .background(Brush.radialGradient(listOf(lime.copy(alpha = 0.12f), Color.Transparent), center = Offset(900f, 0f), radius = 700f))
+                                .padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Cover(Abs.coverUrl(ref.item.id), Modifier.size(56.dp), corner = 8.dp)
-                            Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(ref.episode.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                val bits = listOfNotNull(
-                                    ref.item.title,
-                                    ref.episode.publishedAt.takeIf { it > 0 }?.let { dateFormat.format(Date(it)) },
-                                    when {
-                                        p != null && p.progress > 0.005 && ref.episode.duration > 0 -> "${fmtLong(ref.episode.duration * (1 - p.progress))} left"
-                                        ref.episode.duration > 0 -> fmtLong(ref.episode.duration)
-                                        else -> null
-                                    },
-                                )
-                                Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${list.size} new", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em), color = lime)
+                                Text("${fmtLong(list.sumOf { it.episode.duration })} to catch up on", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = {
-                                hidden = hidden + ref.episode.id
-                                scope.launch {
-                                    runCatching { Abs.setFinished(ref.item.id, ref.episode.id, ref.episode.duration, true) }
-                                        .onFailure { Toast.makeText(ctx, "Couldn't update: ${it.message}", Toast.LENGTH_LONG).show() }
-                                }
-                            }) { Icon(Icons.Filled.TaskAlt, "Mark played", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            UpNextButton(app.homeplay.data.UpNext.Entry(ref.item.id, ref.episode.id, ref.episode.title, ref.item.title, ref.episode.duration))
-                            IconButton(onClick = { scope.resume(ctx, ref.item.id, ref.episode.id) }) {
-                                Icon(Icons.Filled.PlayArrow, "Play", tint = MaterialTheme.colorScheme.primary)
+                            PillButton("Play all", {
+                                val first = list.first()
+                                list.drop(1).take(30).forEach { r -> app.homeplay.data.UpNext.add(app.homeplay.data.UpNext.Entry(r.item.id, r.episode.id, r.episode.title, r.item.title, r.episode.duration)) }
+                                scope.resume(ctx, first.item.id, first.episode.id)
+                                Toast.makeText(ctx, "The rest are in Up Next", Toast.LENGTH_SHORT).show()
+                            }, icon = Icons.Filled.PlayArrow, primary = true)
+                        }
+                        Text(
+                            "Swipe an episode left to mark it played",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                        )
+                    }
+                    val now = System.currentTimeMillis()
+                    var lastGroup = ""
+                    list.forEach { ref ->
+                        val age = now - ref.episode.publishedAt
+                        val group = when {
+                            ref.episode.publishedAt <= 0 -> "Earlier"
+                            age < 86_400_000L -> "Today"
+                            age < 7 * 86_400_000L -> "This week"
+                            age < 31 * 86_400_000L -> "This month"
+                            else -> "Earlier"
+                        }
+                        if (group != lastGroup) {
+                            lastGroup = group
+                            Text(
+                                group.uppercase(),
+                                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.SemiBold),
+                                color = lime,
+                                modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 6.dp),
+                            )
+                        }
+                        val markPlayed = {
+                            hidden = hidden + ref.episode.id
+                            scope.launch {
+                                runCatching { Abs.setFinished(ref.item.id, ref.episode.id, ref.episode.duration, true) }
+                                    .onFailure { Toast.makeText(ctx, "Couldn't update: ${it.message}", Toast.LENGTH_LONG).show() }
+                            }
+                            Unit
+                        }
+                        key(ref.episode.id) {
+                            val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) { markPlayed(); true } else false })
+                            SwipeToDismissBox(
+                                swipe,
+                                enableDismissFromStartToEnd = false,
+                                backgroundContent = {
+                                    if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(
+                                        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(20.dp)).background(lime).padding(end = 24.dp),
+                                        contentAlignment = Alignment.CenterEnd,
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Played", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary)
+                                            Spacer(Modifier.width(8.dp))
+                                            Icon(Icons.Filled.TaskAlt, null, tint = MaterialTheme.colorScheme.onPrimary)
+                                        }
+                                    }
+                                },
+                            ) {
+                                NewEpisodeRow(ref, dateFormat, onOpen = { nav.push(Screen.PodcastPage(ref.item)) }, onPlay = { scope.resume(ctx, ref.item.id, ref.episode.id) })
                             }
                         }
-                        HorizontalDivider(Modifier.padding(start = 90.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     Spacer(Modifier.height(40.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NewEpisodeRow(ref: AbsEpisodeRef, dateFormat: SimpleDateFormat, onOpen: () -> Unit, onPlay: () -> Unit) {
+    val lime = MaterialTheme.colorScheme.primary
+    val p = Abs.progress[Abs.progressKey(ref.item.id, ref.episode.id)]
+    Row(
+        Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.background)
+            .clickable(onClick = onOpen).padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(Abs.coverUrl(ref.item.id), Modifier.size(64.dp), corner = 14.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(ref.item.title.uppercase(), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.08.em, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ref.episode.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 2.dp))
+            val bits = listOfNotNull(
+                ref.episode.publishedAt.takeIf { it > 0 }?.let { dateFormat.format(Date(it)) },
+                when {
+                    p != null && p.progress > 0.005 && ref.episode.duration > 0 -> "${fmtLong(ref.episode.duration * (1 - p.progress))} left"
+                    ref.episode.duration > 0 -> fmtLong(ref.episode.duration)
+                    else -> null
+                },
+            )
+            Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (p != null && p.progress > 0.005) {
+                Box(Modifier.padding(top = 6.dp).width(80.dp).height(4.dp).clip(CircleShape).background(lime.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxWidth(p.progress.toFloat().coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(lime))
+                }
+            }
+        }
+        UpNextButton(app.homeplay.data.UpNext.Entry(ref.item.id, ref.episode.id, ref.episode.title, ref.item.title, ref.episode.duration))
+        val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Surface(
+            onClick = onPlay, shape = CircleShape, color = lime, contentColor = MaterialTheme.colorScheme.onPrimary,
+            interactionSource = source, modifier = Modifier.padding(end = 6.dp).size(42.dp).pressScale(source, 0.88f),
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PlayArrow, "Play", modifier = Modifier.size(24.dp)) }
         }
     }
 }

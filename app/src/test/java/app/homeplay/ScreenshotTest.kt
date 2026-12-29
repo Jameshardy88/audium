@@ -462,7 +462,12 @@ class ScreenshotTest {
                 AbsEpisode("e3", "Who owns your data?", "i3", "mp3", 1100.0, now - 5 * 86_400_000L),
             ),
         ))
+        app.homeplay.data.Abs.progress = mapOf(
+            app.homeplay.data.Abs.progressKey("pod1", "e2") to app.homeplay.data.ServerProgress(600.0, 0.4, now, false),
+            app.homeplay.data.Abs.progressKey("pod1", "e3") to app.homeplay.data.ServerProgress(1100.0, 1.0, now, true),
+        )
         shot("show_page") { app.homeplay.ui.PodcastScreen(show) }
+        app.homeplay.data.Abs.progress = emptyMap()
     }
 
     @Test fun genresList() {
@@ -537,5 +542,21 @@ class ScreenshotTest {
                 app.homeplay.ui.SearchStart(emptyList(), {}, {})
             }
         }
+    }
+
+    @Test fun newEpisodes() {
+        val now = System.currentTimeMillis()
+        val a = AbsItem("pod1", "The Daily Tech", "Tech Media", 0.0, true)
+        val b = AbsItem("pod2", "The Rest Is History", "Goalhanger", 0.0, true)
+        val c = AbsItem("pod3", "Science Weekly", "The Guardian", 0.0, true)
+        LoadCache.put("new-eps-lib1", listOf(
+            app.homeplay.data.AbsEpisodeRef(a, AbsEpisode("e1", "Inside the new chips", "i1", "mp3", 1260.0, now - 3_600_000L)),
+            app.homeplay.data.AbsEpisodeRef(b, AbsEpisode("e9", "The Fall of Rome, Part 2", "i9", "mp3", 3500.0, now - 2 * 86_400_000L)),
+            app.homeplay.data.AbsEpisodeRef(c, AbsEpisode("e7", "Why we sleep, with an expert", "i7", "mp3", 1900.0, now - 4 * 86_400_000L)),
+            app.homeplay.data.AbsEpisodeRef(b, AbsEpisode("e8", "Napoleon in Egypt", "i8", "mp3", 4100.0, now - 12 * 86_400_000L)),
+        ))
+        app.homeplay.data.Abs.progress = mapOf(app.homeplay.data.Abs.progressKey("pod2", "e9") to app.homeplay.data.ServerProgress(900.0, 0.26, now, false))
+        shot("new_episodes") { app.homeplay.ui.NewEpisodesScreen("lib1") }
+        app.homeplay.data.Abs.progress = emptyMap()
     }
 }
