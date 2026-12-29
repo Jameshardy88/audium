@@ -1,5 +1,6 @@
 package app.homeplay.ui
 
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.filled.CloudOff
 import android.graphics.drawable.BitmapDrawable
@@ -242,7 +243,9 @@ fun ScreenScaffold(
     }
     val barAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "bar")
     val bg = MaterialTheme.colorScheme.background
+    val pageAnim = remember { PageAnim(android.os.SystemClock.uptimeMillis()) }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalPageAnim provides pageAnim) {
     Box(Modifier.fillMaxSize().background(bg)) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (largeTitle) {
@@ -299,6 +302,7 @@ fun ScreenScaffold(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
         }
+    }
     }
 }
 
@@ -406,7 +410,7 @@ fun CoverTile(
     onPlay: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Column(Modifier.width(width).clickable(onClick = onClick)) {
+    Column(Modifier.width(width).easeIn().clickable(onClick = onClick)) {
         Box {
             Cover(
                 url,
@@ -535,11 +539,13 @@ fun PillButton(
 /** Small rounded chip, used for genres. */
 @Composable
 fun Chip(text: String, selected: Boolean = false, onClick: () -> Unit) {
+    val bg by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, tween(220), label = "chipBg")
+    val fg by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, tween(220), label = "chipFg")
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        color = bg,
+        contentColor = fg,
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
     }

@@ -1,6 +1,3 @@
-- Fixed: tapping the mini player sometimes opened the full player and closed it again straight away.
-- New look, part 14: the last older screens.
-- Find Podcasts: bolder chart list with the top three in lime, larger covers, and Add buttons that show a tick once added. A "No shows found" message when a search finds nothing.
-- Servers in Settings: each server has a card showing whether it's connected right now. Connection problems are explained in plain words, such as "Check Tailscale is switched on".
-- Adding a radio station by link now opens a sheet with a "Try it" button, so you can check the stream plays before adding it.
-- "Couldn't load" messages across the app are clearer, with a Try again button.
+- New: Downloads page. See everything saved on the phone and how much space it takes, with one bar split into books, podcasts, kept music and songs saved ahead. Remove any book or show with the bin button, stop keeping music, or clear the saved-ahead space. Find it in Settings, then Downloads and offline, then Manage downloads.
+- New: daily listening goal. A ring at the top of Stats fills as you listen, with the last 7 days as dots and your streak. Tap it to change the goal (from 10 minutes to 2 hours) or switch it off. A short message pops up the first time you reach it each day.
+- Smoother feel: lists and shelves ease in gently when a page opens, play and pause swap with a small spring, the heart pops and turns lime when you love a song, chips change colour smoothly, the mini player rises in, settings explanations slide open, and download progress moves smoothly.

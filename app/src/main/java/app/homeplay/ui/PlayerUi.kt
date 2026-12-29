@@ -208,9 +208,12 @@ fun MiniPlayer(onOpen: () -> Unit, player: Player? = Playback.controller) {
     val shape = RoundedCornerShape(22.dp)
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f)) }
     Box(
         Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 40.dp.toPx() }
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .pressScale(source, 0.97f)
             .shadow(20.dp, shape, ambientColor = left, spotColor = left)
@@ -254,9 +257,7 @@ fun MiniPlayer(onOpen: () -> Unit, player: Player? = Playback.controller) {
                         interactionSource = ppSource,
                         modifier = Modifier.pressScale(ppSource, 0.8f),
                     ) {
-                        androidx.compose.animation.Crossfade(s.playWhenReady, animationSpec = tween(160), label = "miniPP") { p ->
-                            Icon(if (p) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (p) "Pause" else "Play", modifier = Modifier.size(32.dp))
-                        }
+                        PlayPauseIcon(s.playWhenReady, 32.dp)
                     }
                     if (s.isMusic) {
                         IconButton(onClick = { c.seekToNext() }, enabled = s.hasNext) { Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(28.dp)) }
@@ -444,11 +445,22 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 val songId = s.songId
                 if (s.isMusic && songId != null) {
                     val loved = Navidrome.loved[songId] ?: s.starred
+                    // The heart gives a little pop when you love a song.
+                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+                    var lastLoved by remember(songId) { mutableStateOf(loved) }
+                    LaunchedEffect(loved) {
+                        if (loved && !lastLoved) {
+                            pop.animateTo(1.35f, tween(110))
+                            pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 500f))
+                        }
+                        lastLoved = loved
+                    }
                     IconButton(onClick = { scope.launch { runCatching { Navidrome.setLoved(songId, !loved) } } }) {
                         Icon(
                             if (loved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             if (loved) "Unlove" else "Love",
-                            tint = Color.White,
+                            tint = if (loved) Lime else Color.White,
+                            modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value },
                         )
                     }
                 }
@@ -790,13 +802,7 @@ private fun PlayPause(playing: Boolean, onClick: () -> Unit) {
         modifier = Modifier.size(82.dp).pressScale(source, 0.88f),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            androidx.compose.animation.Crossfade(playing, animationSpec = tween(180), label = "pp") { p ->
-                Icon(
-                    if (p) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (p) "Pause" else "Play",
-                    modifier = Modifier.size(44.dp),
-                )
-            }
+            PlayPauseIcon(playing, 44.dp)
         }
     }
 }

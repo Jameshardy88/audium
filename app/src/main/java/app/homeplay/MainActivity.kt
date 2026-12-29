@@ -127,6 +127,22 @@ private fun App() {
     }
     val stacks = remember { roots.map { mutableStateListOf<Screen>(it) } }
     var nowPlaying by remember { mutableStateOf(false) }
+    // A short message the first time each day the listening goal is reached.
+    val goalCtx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            val goal = app.homeplay.data.Prefs.dailyGoal
+            val today = java.time.LocalDate.now().toString()
+            if (goal > 0 && app.homeplay.data.Prefs.goalCelebrated != today) {
+                val mins = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.homeplay.data.Goal.week(goal = goal).today }
+                if (mins >= goal) {
+                    app.homeplay.data.Prefs.goalCelebrated = today
+                    android.widget.Toast.makeText(goalCtx, "Daily goal reached: $goal minutes today", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     val stack = stacks[tab]
     val saveable = rememberSaveableStateHolder()
 
@@ -224,6 +240,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.PodcastSearch -> PodcastSearchScreen()
         Screen.UpNext -> app.homeplay.ui.UpNextScreen()
         Screen.PodcastSetup -> app.homeplay.ui.PodcastSetupScreen()
+        Screen.Downloads -> app.homeplay.ui.DownloadsScreen()
         is Screen.Stats -> app.homeplay.ui.StatsScreen(screen.section)
         Screen.SearchAll -> app.homeplay.ui.SearchAllScreen()
         is Screen.MixPage -> app.homeplay.ui.MixScreen(screen.mix)

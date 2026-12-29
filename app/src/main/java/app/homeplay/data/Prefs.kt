@@ -108,6 +108,16 @@ object Prefs {
         get() = bool("pinOnMobile", false)
         set(v) = putBool("pinOnMobile", v)
 
+    /** Daily listening goal in minutes; 0 means off. */
+    var dailyGoal: Int
+        get() = sp.getInt("dailyGoal", 30)
+        set(v) = sp.edit().putInt("dailyGoal", v).apply()
+
+    /** The last day the "goal reached" message was shown, as yyyy-mm-dd. */
+    var goalCelebrated: String
+        get() = str("goalCelebrated")
+        set(v) = put("goalCelebrated", v)
+
     /** Playlists and albums kept on the phone, as "playlist:ID" or "album:ID". */
     var pins: Set<String>
         get() = sp.getStringSet("pins", emptySet())?.toSet() ?: emptySet()

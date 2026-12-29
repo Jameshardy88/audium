@@ -119,6 +119,16 @@ object Downloads {
         dir.deleteRecursively()
     }
 
+    /** Each book or show on the phone: its details, how many files and how much space. */
+    fun onPhone(ctx: Context): List<Triple<AbsItem, Int, Long>> =
+        root(ctx).listFiles().orEmpty()
+            .filter { it.isDirectory && it.listFiles().orEmpty().isNotEmpty() }
+            .mapNotNull { dir ->
+                val item = loadMeta(ctx, dir.name)?.let(Abs::parseSummary) ?: return@mapNotNull null
+                val files = dir.listFiles().orEmpty().filter { it.isFile }
+                Triple(item, files.size, files.sumOf { it.length() })
+            }
+
     /** Books and podcasts that have at least one file on the phone. */
     fun downloadedItems(ctx: Context): List<AbsItem> =
         root(ctx).listFiles().orEmpty()

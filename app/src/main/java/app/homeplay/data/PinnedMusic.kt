@@ -96,6 +96,23 @@ object PinnedMusic {
         }
     }
 
+    /** Songs kept on the phone and the space they take. */
+    fun usage(ctx: Context): Pair<Int, Long> {
+        val files = dir(ctx).listFiles().orEmpty().filter { it.isFile && it.length() > 0 }
+        return files.size to files.sumOf { it.length() }
+    }
+
+    /** Stops keeping every playlist and album, and removes their songs from the phone. */
+    fun removeAll(ctx: Context) {
+        Prefs.pins = emptySet()
+        val dm = ctx.getSystemService(DownloadManager::class.java)
+        dir(ctx).listFiles()?.forEach { f ->
+            val dl = Prefs.downloadId(key(f.name))
+            if (dl >= 0) { dm.remove(dl); Prefs.clearDownloadId(key(f.name)) }
+            f.delete()
+        }
+    }
+
     data class Status(val onPhone: Int, val total: Int)
 
     fun status(ctx: Context, songs: List<Song>) = Status(songs.count { isOnPhone(ctx, it.id) }, songs.size)

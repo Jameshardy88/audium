@@ -103,6 +103,7 @@ fun StatsScreen(start: String, preview: Stats.Data? = null) {
                 }
             }
         }
+        item { GoalCard() }
         item {
             ChipRow { SECTIONS.forEach { (k, label) -> item { Chip(label, section == k) { section = k } } } }
             ChipRow { Range.entries.forEach { r -> item { Chip(r.label, range == r) { range = r } } } }
@@ -122,7 +123,7 @@ private fun Card(content: @Composable () -> Unit) {
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().easeIn().padding(horizontal = 16.dp, vertical = 6.dp),
     ) { Column(Modifier.padding(18.dp)) { content() } }
 }
 

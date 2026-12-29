@@ -101,7 +101,7 @@ fun SettingsScreen() {
             Group {
                 sections.forEachIndexed { i, sec ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { nav.push(Screen.SettingsPage(sec.id)) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                        Modifier.fillMaxWidth().easeIn().clickable { nav.push(Screen.SettingsPage(sec.id)) }.padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
@@ -298,9 +298,17 @@ private fun OfflinePage() {
     var running by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var last by remember { mutableStateOf(Prefs.lastSnapshot) }
+    val nav = LocalNav.current
+    val used by androidx.compose.runtime.produceState("") {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            android.text.format.Formatter.formatShortFileSize(ctx, scanStorage(ctx).total)
+        }
+    }
     Column {
         GroupTitle("DOWNLOADS")
         Group {
+            NavRow("Manage downloads", used) { nav.push(Screen.Downloads) }
+            Divider()
             SwitchRow("Download overnight", overnight, info = "When the phone is charging on Wi-Fi, Audium saves the books you're listening to, the next in a series once you're three-quarters through, and your 5 newest unplayed episodes.") {
                 overnight = it; Prefs.overnightDownloads = it
                 app.homeplay.data.OvernightDownloads.schedule(ctx)
@@ -424,7 +432,7 @@ private fun SwitchRow(label: String, checked: Boolean, info: String? = null, onC
             Spacer(Modifier.width(8.dp))
             Switch(checked = checked, onCheckedChange = onChange)
         }
-        if (open && info != null) Details(info)
+        androidx.compose.animation.AnimatedVisibility(open && info != null, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) { Details(info.orEmpty()) }
     }
 }
 
@@ -438,11 +446,11 @@ private fun NavRow(label: String, value: String, info: String? = null, busy: Boo
                 if (info != null) InfoButton(open) { open = !open }
             }
             Spacer(Modifier.width(8.dp))
-            if (busy) androidx.compose.material3.CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            if (busy) PlayingBars(MaterialTheme.colorScheme.primary, Modifier.size(18.dp), true)
             else Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (open && info != null) Details(info)
+        androidx.compose.animation.AnimatedVisibility(open && info != null, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) { Details(info.orEmpty()) }
     }
 }
 

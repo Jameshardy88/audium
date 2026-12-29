@@ -1,6 +1,11 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.composed
+import androidx.compose.foundation.layout.size
 import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -270,5 +275,48 @@ fun PlayingBars(color: Color, modifier: Modifier = Modifier, playing: Boolean = 
             val h = size.height * l
             drawRoundRect(color, Offset(i * bw * 2, size.height - h), Size(bw, h), CornerRadius(bw / 2))
         }
+    }
+}
+
+// ---------------------------------------------------------------- gentle entrances
+
+/** When the current page opened, and how many items have eased in so far (for a small stagger). */
+class PageAnim(val opened: Long) { var count = 0 }
+val LocalPageAnim = androidx.compose.runtime.compositionLocalOf<PageAnim?> { null }
+
+/**
+ * Items on screen when a page opens fade in and rise a few pixels, one after another.
+ * Items reached later by scrolling simply appear, so it never feels busy.
+ */
+fun Modifier.easeIn(): Modifier = composed(factory = {
+    val page = LocalPageAnim.current
+    val order = androidx.compose.runtime.remember {
+        if (page != null && android.os.SystemClock.uptimeMillis() - page.opened < 500) page.count++ else -1
+    }
+    if (order < 0) return@composed this
+    val a = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(order.coerceAtMost(10) * 30L)
+        a.animateTo(1f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 12.dp.toPx() }
+})
+
+/** Play and pause icons that swap with a small spring, rather than a plain fade. */
+@Composable
+fun PlayPauseIcon(playing: Boolean, iconSize: androidx.compose.ui.unit.Dp) {
+    androidx.compose.animation.AnimatedContent(
+        playing,
+        transitionSpec = {
+            (androidx.compose.animation.scaleIn(spring(dampingRatio = 0.55f, stiffness = 700f), initialScale = 0.5f) + androidx.compose.animation.fadeIn(tween(120))) togetherWith
+                (androidx.compose.animation.scaleOut(tween(110), targetScale = 0.5f) + androidx.compose.animation.fadeOut(tween(90)))
+        },
+        label = "playPause",
+    ) { p ->
+        androidx.compose.material3.Icon(
+            if (p) androidx.compose.material.icons.Icons.Filled.Pause else androidx.compose.material.icons.Icons.Filled.PlayArrow,
+            contentDescription = if (p) "Pause" else "Play",
+            modifier = Modifier.size(iconSize),
+        )
     }
 }

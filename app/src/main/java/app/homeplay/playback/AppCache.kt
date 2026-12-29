@@ -27,6 +27,15 @@ object AppCache {
         ).also { cache = it }
     }
 
+    /** Space used by songs and book parts saved ahead. */
+    fun usedBytes(context: Context): Long = runCatching { get(context).cacheSpace }.getOrDefault(0L)
+
+    /** Empties the saved-ahead space. It refills as you play. */
+    fun clear(context: Context) {
+        val c = get(context)
+        runCatching { c.keys.toList().forEach { c.removeResource(it) } }
+    }
+
     fun dataSourceFactory(context: Context): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(get(context))

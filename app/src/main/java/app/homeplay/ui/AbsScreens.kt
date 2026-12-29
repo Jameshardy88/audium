@@ -1,5 +1,7 @@
 package app.homeplay.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -994,7 +996,8 @@ private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
             modifier = Modifier.size(54.dp).pressScale(source, 0.9f),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                if (progress != null) CircularProgressIndicator(progress = { progress }, strokeWidth = 2.dp, color = lime, trackColor = Color.Transparent, modifier = Modifier.size(50.dp))
+                val smooth by animateFloatAsState(progress ?: 0f, tween(500), label = "dl")
+                if (progress != null) CircularProgressIndicator(progress = { smooth }, strokeWidth = 2.dp, color = lime, trackColor = Color.Transparent, modifier = Modifier.size(50.dp))
                 Icon(icon, null, modifier = Modifier.size(24.dp))
             }
         }
@@ -1237,7 +1240,8 @@ private fun PodcastBody(d: AbsDetail) {
                             Icon(Icons.Filled.DownloadDone, "Saved on phone, tap to remove", tint = lime)
                         }
                         is DlState.Active -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(progress = { state.fraction }, strokeWidth = 2.dp, color = lime, trackColor = lime.copy(alpha = 0.18f), modifier = Modifier.size(22.dp))
+                            val smooth by animateFloatAsState(state.fraction, tween(500), label = "dl")
+                            CircularProgressIndicator(progress = { smooth }, strokeWidth = 2.dp, color = lime, trackColor = lime.copy(alpha = 0.18f), modifier = Modifier.size(22.dp))
                         }
                         DlState.None -> IconButton(onClick = {
                             scope.launch {

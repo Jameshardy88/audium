@@ -618,10 +618,11 @@ fun SongRow(s: Song, index: Int?, playing: Boolean, albumArtist: String? = null,
     var rating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val playingNow = playing && (rememberSnap()?.playWhenReady == true)
+    val rowBg by androidx.compose.animation.animateColorAsState(if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f) else Color.Transparent, label = "rowBg")
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+        Modifier.fillMaxWidth().easeIn().padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (playing) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f) else Color.Transparent)
+            .background(rowBg)
             .clickable(onClick = onClick).padding(start = 12.dp, end = 0.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

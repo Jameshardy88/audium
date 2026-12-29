@@ -680,4 +680,24 @@ class ScreenshotTest {
             item { app.homeplay.ui.Loader<String>("fail-x", load = { throw java.net.UnknownHostException("Unable to resolve host \"arrakis\": No address associated with hostname") }) { } }
         }
     }
+
+    @Test @Config(qualifiers = "w400dp-h1100dp-night-xxhdpi") fun downloadsPage() {
+        val gb = 1024L * 1024 * 1024
+        val r = app.homeplay.ui.StorageReport(
+            books = listOf(
+                Triple(app.homeplay.data.AbsItem("b1", "Project Hail Mary", "Andy Weir", 58000.0, false), 12, (1.4 * gb).toLong()),
+                Triple(app.homeplay.data.AbsItem("b2", "The Thursday Murder Club", "Richard Osman", 40000.0, false), 1, (620L * 1024 * 1024)),
+            ),
+            shows = listOf(Triple(app.homeplay.data.AbsItem("p1", "The Rest Is History", "Goalhanger", 0.0, true), 5, 410L * 1024 * 1024)),
+            keptSongs = 214, keptBytes = (1.9 * gb).toLong(), aheadBytes = 780L * 1024 * 1024, freeBytes = 41L * gb,
+        )
+        shot("downloads_page") { app.homeplay.ui.DownloadsScreen(preview = r) }
+    }
+
+    @Test fun goalCard() {
+        val today = java.time.LocalDate.now()
+        val mins = listOf(42.0, 31.0, 5.0, 36.0, 48.0, 33.0, 18.0)
+        val w = app.homeplay.data.Goal.Week((6 downTo 0).map { today.minusDays(it.toLong()) }.zip(mins), 18.0, 3)
+        shot("goal_card") { androidx.compose.foundation.layout.Column { androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(40.dp)); app.homeplay.ui.GoalCard(preview = w) } }
+    }
 }
