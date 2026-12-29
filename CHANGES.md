@@ -1,3 +1,4 @@
-- New look, part 2: Books and Podcasts.
-- Books: quick links as pills (All Books, Series, Authors, In Progress, New, Finished), a big glowing "Keep listening" card with progress, time left and Resume, and bigger covers on the top shelves.
-- Podcasts: pills for Up Next, New Episodes and Find Podcasts, and a big card for the episode you're part-way through, or the newest one.
+- New look, part 3: Radio, the mini player and the tab bar.
+- Radio: a big card for your station (or the one on air), your stations as large colourful tiles with a LIVE badge, and pills for adding a station by link.
+- Mini player: glows in the artwork's colours, swipe it left or right to change song, bouncier play button, scrolling titles and a red live dot for radio.
+- Tab bar: the chosen tab sits in a soft pill that slides between tabs, with a little pop and buzz.

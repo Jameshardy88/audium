@@ -93,8 +93,10 @@ fun HeroCard(
     progress: Float? = null,
     playLabel: String = "Play",
     timeLeft: String? = null,
+    fallbackIcon: ImageVector? = null,
 ) {
-    val palette = rememberArtPalette(art) ?: listOf(Color(0xFF3A1430), Color(0xFFFF2D55), Color(0xFF5B2A86), Color(0xFFFF8A65))
+    val palette = rememberArtPalette(art) ?: if (art == null) colourFor(title).let { listOf(it, it, it.copy(alpha = 0.6f), it) }
+        else listOf(Color(0xFF3A1430), Color(0xFFFF2D55), Color(0xFF5B2A86), Color(0xFFFF8A65))
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier
@@ -108,7 +110,14 @@ fun HeroCard(
         AuroraBackground(palette, playing = true, modifier = Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.0f), Color.Black.copy(alpha = 0.35f)))))
         Row(Modifier.fillMaxWidth().heightIn(min = 212.dp).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(art, Modifier.size(if (progress != null) 132.dp else 150.dp), corner = 16.dp, elevation = 24.dp)
+            if (art == null && fallbackIcon != null) {
+                Box(
+                    Modifier.size(150.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(fallbackIcon, null, tint = Color.White, modifier = Modifier.size(64.dp)) }
+            } else {
+                Cover(art, Modifier.size(if (progress != null) 132.dp else 150.dp), corner = 16.dp, elevation = 24.dp)
+            }
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.1.em), color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)

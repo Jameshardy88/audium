@@ -1,5 +1,7 @@
 package app.homeplay.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -190,45 +192,80 @@ fun rememberSnap(c: Player? = Playback.controller): Snap? {
 fun MiniPlayer(onOpen: () -> Unit, player: Player? = Playback.controller) {
     val c = player ?: return
     val s = rememberSnap(c) ?: return
-    val tint = rememberArtColor(s.art)
-    val bg by animateColorAsState(
-        (tint ?: MaterialTheme.colorScheme.surfaceContainerHigh).let { Color(it.red * 0.55f, it.green * 0.55f, it.blue * 0.55f) }
-            .let { if (tint == null) MaterialTheme.colorScheme.surfaceContainerHigh else it },
-        label = "mini",
-    )
-    val onBg = if (tint == null) MaterialTheme.colorScheme.onSurface else Color.White
+    val palette = rememberArtPalette(s.art)
+    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val left by animateColorAsState(palette?.get(0)?.let { Color(it.red * 0.7f, it.green * 0.7f, it.blue * 0.7f) } ?: surface, tween(700), label = "miniL")
+    val right by animateColorAsState(palette?.get(2)?.let { Color(it.red * 0.45f, it.green * 0.45f, it.blue * 0.45f) } ?: surface, tween(700), label = "miniR")
+    val onBg = if (palette == null) MaterialTheme.colorScheme.onSurface else Color.White
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var swipe by remember { mutableFloatStateOf(0f) }
+    val swipeAnim by animateFloatAsState(swipe, spring(dampingRatio = 0.7f, stiffness = 500f), label = "miniSwipe")
+    val shape = RoundedCornerShape(22.dp)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
-    Surface(
-        color = bg,
-        contentColor = onBg,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier
+    Box(
+        Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
-            .shadow(12.dp, RoundedCornerShape(14.dp))
-            .clickable(onClick = onOpen),
+            .pressScale(source, 0.97f)
+            .shadow(20.dp, shape, ambientColor = left, spotColor = left)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(left, right)))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f))), shape)
+            .clickable(interactionSource = source, indication = null, onClick = onOpen)
+            .then(
+                if (s.isMusic) Modifier.pointerInput(s.mediaId) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val limit = size.width * 0.22f
+                            when {
+                                swipe < -limit && s.hasNext -> { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); c.seekToNext() }
+                                swipe > limit -> { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); c.seekToPrevious() }
+                            }
+                            swipe = 0f
+                        },
+                        onDragCancel = { swipe = 0f },
+                    ) { _, dx -> swipe += dx }
+                } else Modifier
+            ),
     ) {
-        Column {
-            Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Cover(s.art, Modifier.size(44.dp), corner = 7.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                    Text(s.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = onBg.copy(alpha = 0.7f))
+        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides onBg) {
+            Column {
+                Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Cover(s.art, Modifier.size(48.dp).graphicsLayer { translationX = swipeAnim * 0.5f }, corner = 12.dp, elevation = 6.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { translationX = swipeAnim; alpha = 1f - (kotlin.math.abs(swipeAnim) / 600f).coerceIn(0f, 0.6f) }) {
+                        Text(s.title, maxLines = 1, style = MaterialTheme.typography.titleSmall, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 3000))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (s.isRadio) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
+                                Spacer(Modifier.width(5.dp))
+                            }
+                            Text(s.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = onBg.copy(alpha = 0.72f))
+                        }
+                    }
+                    val ppSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    IconButton(
+                        onClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); if (s.playWhenReady) c.pause() else c.play() },
+                        interactionSource = ppSource,
+                        modifier = Modifier.pressScale(ppSource, 0.8f),
+                    ) {
+                        androidx.compose.animation.Crossfade(s.playWhenReady, animationSpec = tween(160), label = "miniPP") { p ->
+                            Icon(if (p) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (p) "Pause" else "Play", modifier = Modifier.size(32.dp))
+                        }
+                    }
+                    if (s.isMusic) {
+                        IconButton(onClick = { c.seekToNext() }, enabled = s.hasNext) { Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(28.dp)) }
+                    } else if (!s.isRadio) {
+                        IconButton(onClick = { c.seekForward() }) { Icon(Icons.Filled.Forward30, contentDescription = "Forward 30 seconds", modifier = Modifier.size(26.dp)) }
+                    }
                 }
-                IconButton(onClick = { if (s.playWhenReady) c.pause() else c.play() }) {
-                    Icon(if (s.playWhenReady) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = "Play or pause", modifier = Modifier.size(30.dp))
+                if (!s.isRadio) {
+                    val progress = if (!s.isMusic && s.bookTotal > 0) (s.bookPosition / s.bookTotal).toFloat().coerceIn(0f, 1f) else s.fraction
+                    val smooth by animateFloatAsState(progress, tween(300), label = "miniProg")
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(onBg.copy(alpha = 0.12f))) {
+                        Box(Modifier.fillMaxWidth(smooth).height(3.dp).background(Brush.horizontalGradient(listOf(onBg.copy(alpha = 0.6f), onBg))))
+                    }
                 }
-                if (s.isRadio) {
-                    Spacer(Modifier.width(4.dp))
-                } else if (s.isMusic) {
-                    IconButton(onClick = { c.seekToNext() }, enabled = s.hasNext) { Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(28.dp)) }
-                } else {
-                    IconButton(onClick = { c.seekForward() }) { Icon(Icons.Filled.Forward30, contentDescription = "Forward 30 seconds", modifier = Modifier.size(26.dp)) }
-                }
-            }
-            val progress = if (s.isRadio) 0f else if (!s.isMusic && s.bookTotal > 0) (s.bookPosition / s.bookTotal).toFloat().coerceIn(0f, 1f) else s.fraction
-            Box(Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 14.dp).background(onBg.copy(alpha = 0.15f))) {
-                Box(Modifier.fillMaxWidth(progress).height(2.dp).background(onBg.copy(alpha = 0.85f)))
             }
         }
     }

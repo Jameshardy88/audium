@@ -17,6 +17,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -187,4 +194,62 @@ fun greeting(): String = when (java.time.LocalTime.now().hour) {
     in 5..11 -> "Good morning"
     in 12..17 -> "Good afternoon"
     else -> "Good evening"
+}
+
+/** One tab in the bottom bar. */
+data class TabSpec(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+/**
+ * The bottom tab bar: a translucent strip where the chosen tab sits in a soft glowing pill
+ * that slides between tabs. Icons pop slightly when chosen.
+ */
+@Composable
+fun GlassTabBar(tabs: List<TabSpec>, selected: Int, onSelect: (Int) -> Unit) {
+    val primary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val bg = androidx.compose.material3.MaterialTheme.colorScheme.background
+    val muted = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+    val haptic = LocalHapticFeedback.current
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.94f), bg)))
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp)) {
+            val w = maxWidth / tabs.size
+            val x by androidx.compose.animation.core.animateDpAsState(w * selected, spring(dampingRatio = 0.7f, stiffness = 500f), label = "pill")
+            androidx.compose.foundation.layout.Box(
+                Modifier.offset(x = x).width(w).height(58.dp).padding(horizontal = 6.dp, vertical = 2.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(primary.copy(alpha = 0.16f)),
+            )
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+                tabs.forEachIndexed { i, t ->
+                    val on = i == selected
+                    val pop by animateFloatAsState(if (on) 1.12f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "pop")
+                    val col by androidx.compose.animation.animateColorAsState(if (on) primary else muted, label = "tabcol")
+                    val source = remember { MutableInteractionSource() }
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.weight(1f).fillMaxSize()
+                            .clickable(interactionSource = source, indication = null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) },
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    ) {
+                        androidx.compose.material3.Icon(t.icon, t.label, tint = col, modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
+                        androidx.compose.material3.Text(
+                            t.label,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium),
+                            color = col,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A pleasant colour picked from a name, for things with no artwork. */
+fun colourFor(name: String): Color {
+    val hues = listOf(0xFFE5395B, 0xFF7B4DFF, 0xFF1FA2A6, 0xFFF08A24, 0xFF3D7BF7, 0xFFB23CC9, 0xFF2BAE66)
+    return Color(hues[(name.hashCode() and 0x7fffffff) % hues.size])
 }

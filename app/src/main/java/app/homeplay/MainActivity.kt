@@ -162,28 +162,14 @@ private fun App() {
                     app.homeplay.ui.ServerBanner(onOpenSettings = { stack.add(Screen.SettingsPage("servers")) })
                     app.homeplay.ui.UpdateBanner()
                     MiniPlayer(onOpen = { nowPlaying = true })
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.98f), tonalElevation = 0.dp) {
-                        tabs.forEach { (label, icon, i) ->
-                            NavigationBarItem(
-                                selected = tab == i,
-                                onClick = {
-                                    if (tab == i) {
-                                        while (stacks[i].size > 1) stacks[i].removeAt(stacks[i].lastIndex)
-                                    } else {
-                                        tab = i
-                                    }
-                                },
-                                icon = { Icon(icon, contentDescription = label) },
-                                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    indicatorColor = Color.Transparent,
-                                ),
-                            )
+                    app.homeplay.ui.GlassTabBar(
+                        tabs.map { (label, icon, _) -> app.homeplay.ui.TabSpec(label, icon) },
+                        selected = tab,
+                    ) { i ->
+                        if (tab == i) {
+                            while (stacks[i].size > 1) stacks[i].removeAt(stacks[i].lastIndex)
+                        } else {
+                            tab = i
                         }
                     }
                 }

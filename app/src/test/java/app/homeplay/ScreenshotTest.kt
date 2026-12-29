@@ -1,5 +1,9 @@
 package app.homeplay
 
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.MusicNote
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -271,6 +275,8 @@ class ScreenshotTest {
             app.homeplay.data.Station("r3", "BBC Radio 2", "http://x/3", "", "adult contemporary", "GB", true),
         ))
         app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "", "rock, classic rock", "GB", false))
+        app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r4", "Absolute 80s", "http://x/4", "", "80s, pop", "GB", false))
+        app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r5", "Kerrang!", "http://x/5", "", "rock", "GB", false))
         shot("10_radio") { app.homeplay.ui.RadioHome() }
     }
 
@@ -413,4 +419,31 @@ class ScreenshotTest {
 
     @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h1500dp-night-xxhdpi")
     fun podcastsHomeTall() = shot("podcasts_home_tall") { PodcastsHome() }
+
+    @Test fun bottomChrome() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(listOf(
+            app.homeplay.playback.Items.build(
+                "nd:s1", android.net.Uri.parse("http://127.0.0.1:9/s1"), "Get Lucky", "Daft Punk", "RAM",
+                "http://127.0.0.1:9/cover/c1", androidx.core.os.bundleOf("kind" to "music"),
+            )
+        ), 0, 60_000L)
+        shot("bottom_chrome") {
+            Box(Modifier.fillMaxSize()) {
+                MusicHome()
+                androidx.compose.foundation.layout.Column(Modifier.align(Alignment.BottomCenter)) {
+                    MiniPlayer(onOpen = {}, player = player)
+                    app.homeplay.ui.GlassTabBar(
+                        listOf(
+                            app.homeplay.ui.TabSpec("Music", androidx.compose.material.icons.Icons.Filled.MusicNote),
+                            app.homeplay.ui.TabSpec("Books", androidx.compose.material.icons.Icons.Filled.AutoStories),
+                            app.homeplay.ui.TabSpec("Podcasts", androidx.compose.material.icons.Icons.Filled.Podcasts),
+                            app.homeplay.ui.TabSpec("Radio", androidx.compose.material.icons.Icons.Filled.Radio),
+                        ),
+                        selected = 0,
+                    ) {}
+                }
+            }
+        }
+    }
 }

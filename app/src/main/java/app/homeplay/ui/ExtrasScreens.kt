@@ -1,5 +1,6 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.lazy.items
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -108,12 +109,17 @@ fun RadioHome() {
         title = "Radio",
         actions = {
 IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.BarChart, "Listening stats", tint = MaterialTheme.colorScheme.primary) }
-            IconButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "Add a station by link", tint = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = { nav.push(Screen.SearchAll) }) { Icon(Icons.Filled.Search, "Search everything", tint = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.primary) }
         },
     ) {
         item { SearchField(query, { query = it }, "Search stations, e.g. Planet Rock") }
+        if (query.isBlank()) item {
+            QuickLinks(listOf(
+                QuickLink("Add by link", Icons.Filled.Add, primary = true) { adding = true },
+                QuickLink("Search everything", Icons.Filled.Search) { nav.push(Screen.SearchAll) },
+            ))
+        }
         if (query.isNotBlank()) {
             error?.let { e -> item { Message(e) } }
             val r = results
@@ -123,8 +129,30 @@ IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.Ba
             return@ScreenScaffold
         }
         if (Radio.favourites.isNotEmpty()) {
+            val current = Radio.favourites.firstOrNull { playing == "radio:${it.id}" }
+            val hero = current ?: Radio.favourites.first()
+            item {
+                Spacer(Modifier.height(20.dp))
+                HeroCard(
+                    art = hero.logo.ifEmpty { null },
+                    label = if (current != null) "ON AIR NOW" else "YOUR STATION",
+                    title = hero.name,
+                    subtitle = listOf(hero.tags.split(",").firstOrNull().orEmpty().trim(), hero.country).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Live radio" },
+                    playLabel = if (current != null) "Playing" else "Listen live",
+                    onOpen = { Playback.playStation(hero) },
+                    onPlay = { if (current == null) Playback.playStation(hero) },
+                    fallbackIcon = Icons.Filled.Radio,
+                )
+            }
             item { ShelfHeader("Your Stations") }
-            Radio.favourites.forEach { s -> item(key = "f-${s.id}") { StationRow(s, playing == "radio:${s.id}") } }
+            item {
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(Radio.favourites, key = { it.id }) { st -> StationTile(st, playing == "radio:${st.id}") }
+                }
+            }
         } else {
             item {
                 Text(
@@ -165,6 +193,40 @@ IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.Ba
     }
 }
 
+/** A station as a big rounded tile: logo on a glow of its own colours, live badge while playing. */
+@Composable
+private fun StationTile(s: Station, playing: Boolean) {
+    val logo = s.logo.ifEmpty { null }
+    val tint = rememberArtColor(logo) ?: colourFor(s.name)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(Modifier.width(132.dp)) {
+        Box(
+            Modifier.size(132.dp).pressScale(source, 0.94f)
+                .shadow(if (playing) 18.dp else 6.dp, RoundedCornerShape(26.dp), ambientColor = tint, spotColor = tint)
+                .clip(RoundedCornerShape(26.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = 0.9f), tint.copy(alpha = 0.45f))))
+                .clickable(interactionSource = source, indication = null) { Playback.playStation(s) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Radio, null, tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f), modifier = Modifier.size(40.dp))
+            if (logo != null) Cover(logo, Modifier.size(84.dp), corner = 18.dp, elevation = 8.dp)
+            if (playing) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp), color = androidx.compose.ui.graphics.Color(0xFFFF3B30), contentColor = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                ) { Text("LIVE", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) }
+            }
+        }
+        Text(
+            s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        val sub = s.tags.split(",").firstOrNull().orEmpty().trim().ifEmpty { s.country }
+        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 internal fun StationRow(s: Station, playing: Boolean) {
     Column {
@@ -172,15 +234,15 @@ internal fun StationRow(s: Station, playing: Boolean) {
             Modifier.fillMaxWidth().clickable { Playback.playStation(s) }.padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Radio, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (s.logo.isNotEmpty()) Cover(s.logo, Modifier.size(52.dp), corner = 10.dp)
+                if (s.logo.isNotEmpty()) Cover(s.logo, Modifier.size(56.dp), corner = 16.dp)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     s.name,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -200,7 +262,7 @@ internal fun StationRow(s: Station, playing: Boolean) {
                 )
             }
         }
-        HorizontalDivider(Modifier.padding(start = 86.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.padding(start = 90.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     }
 }
 
