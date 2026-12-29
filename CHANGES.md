@@ -1,3 +1,5 @@
-- New look, part 6: Stats and Year in Review.
-- Stats: a glowing headline card where your total counts up, chart bars that grow in, bolder stat tiles, lime rank numbers for your top 3, achievements that light up when earned, and only your best day lit in the weekday chart.
-- Year in Review: cards with a drifting lime glow, big numbers in lime that count up as each card appears, lime story dashes and an AUDIUM mark on shared cards.
+- New look, part 7: the player's pop-up sheets.
+- Queue: what's playing now sits at the top with bouncing bars, then everything coming up, with the next song marked.
+- Speed and sleep timer: a big lime readout of the current setting and a grid of buttons to pick from. The sleep timer counts down live.
+- Chapters: opens at the chapter you're on, which is highlighted with its own progress bar. Chapters you've finished are dimmed.
+- All sheets: rounder, darker and with bold titles.

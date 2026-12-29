@@ -64,7 +64,7 @@ fun UpNextScreen() {
 @Composable
 fun UpNextSheet(onDone: () -> Unit) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        Text("Up Next", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        SheetTitle("Up Next")
         UpNextList(onPlay = onDone)
     }
 }

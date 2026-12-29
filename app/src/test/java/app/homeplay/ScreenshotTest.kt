@@ -1,5 +1,8 @@
 package app.homeplay
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.AutoStories
@@ -473,6 +476,38 @@ class ScreenshotTest {
         shot("songs_list") {
             androidx.compose.foundation.layout.Column {
                 songs.take(6).forEachIndexed { i, s -> app.homeplay.ui.SongRow(s, index = null, playing = i == 1) {} }
+            }
+        }
+    }
+
+    @Test fun playerSheets() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(songs.take(6).map { so ->
+            app.homeplay.playback.Items.build(
+                "nd:${so.id}", android.net.Uri.parse("http://127.0.0.1:9/${so.id}"), so.title, so.artist, so.album,
+                "http://127.0.0.1:9/cover/${so.coverArt}", androidx.core.os.bundleOf("kind" to "music"),
+            )
+        }, 0, 0L)
+        player.playWhenReady = true
+        shot("player_sheets") {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
+                app.homeplay.ui.QueueSheet(player) {}
+            }
+        }
+    }
+
+    @Test fun speedSheet() {
+        shot("speed_sheet") {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
+                app.homeplay.ui.ChoiceGrid("Playback speed", "1.25×", "Remembered for this book", listOf("0.8×", "0.9×", "1×", "1.1×", "1.2×", "1.25×", "1.3×", "1.5×", "1.75×", "2×"), 5) {}
+                androidx.compose.foundation.layout.Spacer(Modifier.height(40.dp))
+                app.homeplay.ui.ChoiceGrid("Sleep timer", "Off", "Fades out gently at the end.", listOf("Off", "15 min", "30 min", "45 min", "1 hour", "Chapter end"), 0) {}
             }
         }
     }

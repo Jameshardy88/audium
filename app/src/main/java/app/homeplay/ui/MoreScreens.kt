@@ -254,7 +254,7 @@ fun NewEpisodesScreen(libraryId: String) {
 fun RadioHistorySheet(stationId: String, stationName: String) {
     val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val list = RadioHistory.forStation(stationId)
-    Text("Recently Played", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    SheetTitle("Recently Played", "Songs this station has played while you listened")
     if (list.isEmpty()) {
         Text(
             "Songs $stationName announces while you listen will be listed here. Some stations don't send song names.",

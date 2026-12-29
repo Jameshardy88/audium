@@ -558,17 +558,35 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
     // ---------------- sheets
     if (sheet != null) {
         val state = rememberModalBottomSheetState(skipPartiallyExpanded = sheet == "chapters" || sheet == "queue")
-        ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = state) {
+        ModalBottomSheet(
+            onDismissRequest = { sheet = null },
+            sheetState = state,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
+            scrimColor = Color.Black.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            dragHandle = {
+                Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)))
+            },
+        ) {
             when (sheet) {
-                "speed" -> SheetList("Playback speed", SPEEDS.map { speedLabel(it) }, SPEEDS.indexOfFirst { kotlin.math.abs(it - s.speed) < 0.01f }) { i ->
+                "speed" -> ChoiceGrid("Playback speed", speedLabel(s.speed), if (s.isMusic) null else "Remembered for this book", SPEEDS.map { speedLabel(it) }, SPEEDS.indexOfFirst { kotlin.math.abs(it - s.speed) < 0.01f }) { i ->
                     c.setPlaybackSpeed(SPEEDS[i])
                     Prefs.setSpeedFor(s.itemId, s.itemId?.let { Abs.details[it]?.narrator }, SPEEDS[i])
                     sheet = null
                 }
                 "sleep" -> {
-                    val options = mutableListOf("Off", "15 minutes", "30 minutes", "45 minutes", "1 hour")
-                    if (chapter != null) options += "End of chapter"
-                    SheetList("Sleep timer", options, if (Playback.sleepAt > 0) -1 else 0) { i ->
+                    val options = mutableListOf("Off", "15 min", "30 min", "45 min", "1 hour")
+                    if (chapter != null) options += "Chapter end"
+                    val tickNow = rememberTicker()
+                    val left = remember(tickNow, Playback.sleepAt) { if (Playback.sleepAt > 0) ((Playback.sleepAt - System.currentTimeMillis()) / 1000.0).coerceAtLeast(0.0) else 0.0 }
+                    ChoiceGrid(
+                        "Sleep timer",
+                        if (Playback.sleepAt > 0) fmt(left) else "Off",
+                        if (Playback.sleepAt > 0) "until it fades out. Shake the phone to add 10 minutes." else "Fades out gently at the end.",
+                        options,
+                        if (Playback.sleepAt > 0) -1 else 0,
+                    ) { i ->
                         val minutes = when (i) {
                             0 -> 0.0; 1 -> 15.0; 2 -> 30.0; 3 -> 45.0; 4 -> 60.0
                             else -> chapter?.let { (it.end - s.bookPosition) / s.speed / 60.0 } ?: 0.0
@@ -577,38 +595,51 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
                     }
                 }
                 "chapters" -> {
-                    Text("Chapters", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
                     val speedNote = if (kotlin.math.abs(s.speed - 1f) > 0.01f) " at ${speedLabel(s.speed)}" else ""
-                    Text(
+                    SheetTitle(
+                        "Chapters",
                         "${fmtLong((s.bookTotal - s.bookPosition) / s.speed)} left in the book$speedNote" +
-                            (chapter?.let { " · this chapter ends in ${fmtLong(((it.end - s.bookPosition) / s.speed).coerceAtLeast(0.0))}" } ?: ""),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                            (chapter?.let { " · this one ends in ${fmtLong(((it.end - s.bookPosition) / s.speed).coerceAtLeast(0.0))}" } ?: ""),
                     )
-                    LazyColumn(Modifier.fillMaxWidth().height(520.dp)) {
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState((chapterIndex - 2).coerceAtLeast(0))
+                    val lime = MaterialTheme.colorScheme.primary
+                    LazyColumn(Modifier.fillMaxWidth().height(520.dp), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
                         itemsIndexed(chapters) { i, ch ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { Playback.seekBook(ch.start); sheet = null }.padding(horizontal = 20.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            val current = i == chapterIndex
+                            val past = i < chapterIndex
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp))
+                                    .background(if (current) lime.copy(alpha = 0.10f) else Color.Transparent)
+                                    .clickable { Playback.seekBook(ch.start); sheet = null }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                             ) {
-                                Text(
-                                    ch.title.ifEmpty { "Chapter ${i + 1}" },
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (i == chapterIndex) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (i == chapterIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(fmt((ch.end - ch.start) / s.speed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (i > chapterIndex) {
-                                        Text("in ${fmtLong(((ch.start - s.bookPosition) / s.speed).coerceAtLeast(0.0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.width(34.dp)) {
+                                        if (current) PlayingBars(lime, Modifier.size(16.dp), s.playWhenReady)
+                                        else Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (past) 0.5f else 1f))
+                                    }
+                                    Text(
+                                        ch.title.ifEmpty { "Chapter ${i + 1}" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = when { current -> lime; past -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f); else -> MaterialTheme.colorScheme.onSurface },
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(fmt((ch.end - ch.start) / s.speed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (i > chapterIndex) {
+                                            Text("in ${fmtLong(((ch.start - s.bookPosition) / s.speed).coerceAtLeast(0.0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                                        }
+                                    }
+                                }
+                                if (current) {
+                                    val f = ((s.bookPosition - ch.start) / (ch.end - ch.start).coerceAtLeast(0.001)).toFloat().coerceIn(0f, 1f)
+                                    Box(Modifier.padding(start = 34.dp, top = 8.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(lime.copy(alpha = 0.18f))) {
+                                        Box(Modifier.fillMaxWidth(f).height(4.dp).clip(CircleShape).background(lime))
                                     }
                                 }
                             }
-                            HorizontalDivider(Modifier.padding(start = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -623,7 +654,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
 }
 
 @Composable
-private fun QueueSheet(c: Player, onDone: () -> Unit) {
+internal fun QueueSheet(c: Player, onDone: () -> Unit) {
     val upcoming = remember(c.currentMediaItemIndex, c.mediaItemCount, c.shuffleModeEnabled) {
         val tl = c.currentTimeline
         val list = mutableListOf<Int>()
@@ -637,40 +668,100 @@ private fun QueueSheet(c: Player, onDone: () -> Unit) {
         }
         list
     }
-    Text("Up Next", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-    if (upcoming.isEmpty()) {
-        Text("Nothing queued.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
-        return
+    val lime = MaterialTheme.colorScheme.primary
+    SheetTitle("Queue", if (upcoming.isEmpty()) "Nothing else queued" else "${upcoming.size} song${if (upcoming.size == 1) "" else "s"} to come" + if (c.shuffleModeEnabled) " · shuffled" else "")
+    // Now playing
+    val now = c.currentMediaItem?.mediaMetadata
+    if (now != null) {
+        Row(
+            Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(lime.copy(alpha = 0.10f)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Cover(now.artworkUri?.toString(), Modifier.size(56.dp), corner = 12.dp, elevation = 6.dp)
+                Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.4f)))
+                PlayingBars(lime, Modifier.size(20.dp), c.playWhenReady)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("NOW PLAYING", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.Bold), color = lime)
+                Text(now.title?.toString() ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(now.artist?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
-    LazyColumn(Modifier.fillMaxWidth().height(520.dp)) {
-        itemsIndexed(upcoming) { _, index ->
+    if (upcoming.isEmpty()) return
+    Text(
+        "UP NEXT",
+        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 4.dp),
+    )
+    LazyColumn(Modifier.fillMaxWidth().height(440.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
+        itemsIndexed(upcoming) { n, index ->
             val md = c.getMediaItemAt(index).mediaMetadata
             Row(
-                Modifier.fillMaxWidth().clickable { c.seekTo(index, 0); onDone() }.padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { c.seekTo(index, 0); onDone() }.padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Cover(md.artworkUri?.toString(), Modifier.size(44.dp), corner = 6.dp)
-                Spacer(Modifier.width(12.dp))
+                Cover(md.artworkUri?.toString(), Modifier.size(48.dp), corner = 10.dp)
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(md.title?.toString() ?: "", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(md.title?.toString() ?: "", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(md.artist?.toString() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (n == 0) {
+                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                        Text("Next", style = MaterialTheme.typography.labelMedium, color = lime, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
                 }
             }
         }
     }
 }
 
+/** A sheet's heading: big bold title with a quieter line underneath. */
 @Composable
-private fun SheetList(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-    options.forEachIndexed { i, label ->
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth().clickable { onPick(i) }.padding(horizontal = 20.dp, vertical = 14.dp),
-        )
+internal fun SheetTitle(title: String, sub: String? = null) {
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 14.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em))
+        if (!sub.isNullOrEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Choose one of a few options: a big readout of the current value, then a grid of pills. */
+@Composable
+internal fun ChoiceGrid(title: String, big: String, note: String?, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    val lime = MaterialTheme.colorScheme.primary
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    SheetTitle(title)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+        Text(big, style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em), color = lime)
+        if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(18.dp))
+        val perRow = if (options.size > 6) 5 else 3
+        options.chunked(perRow).forEachIndexed { r, row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEachIndexed { j, label ->
+                    val i = r * perRow + j
+                    val on = i == selected
+                    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    Surface(
+                        onClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onPick(i) },
+                        shape = RoundedCornerShape(50),
+                        color = if (on) lime else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        interactionSource = source,
+                        modifier = Modifier.weight(1f).height(48.dp).pressScale(source, 0.92f),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -797,7 +888,7 @@ private fun BookmarksSheet(s: Snap, chapterTitle: String, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val marks = Abs.bookmarks.filter { it.itemId == itemId }.sortedBy { it.time }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Bookmarks", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Text("Bookmarks", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em), modifier = Modifier.weight(1f))
         PillButton(
             "Mark ${fmt(s.bookPosition)}",
             icon = Icons.Filled.BookmarkAdd,
