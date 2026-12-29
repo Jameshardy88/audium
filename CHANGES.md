@@ -1,2 +1,7 @@
-- New app icon in Audium's colours: acid lime headphones with depth, gloss and a soft shadow, sound bars in the middle, on a black background with a gentle lime glow. On Android 13 and later it also works with themed (single-colour) icons.
-- New loading screen: the same mark on black, with the sound bars bouncing while Audium opens. No more grey flash at start-up.
+- New: Home tab, and Audium now opens on it.
+- Jump back in: a big card for whatever you last played, book, episode, song or station. One tap carries on where you stopped.
+- Carry On: one card each for your current book, your next podcast episode, today's Daily Mix and your last radio station.
+- Today: your daily goal ring, streak and this week's listening in one strip. Tap it for Stats.
+- Below that: new episodes, Want to Read, your Daily Mixes and albums to rediscover.
+- Home learns when you listen to what. If you usually have podcasts in the morning and books in the evening, those move to the front at those times, with a small note saying so.
+- Prefer to open on the tab you used last? Settings, then Appearance, then switch off Open on Home.

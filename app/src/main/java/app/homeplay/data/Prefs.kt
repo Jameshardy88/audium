@@ -108,6 +108,19 @@ object Prefs {
         get() = bool("pinOnMobile", false)
         set(v) = putBool("pinOnMobile", v)
 
+    /** Open on Home (true) or on whichever tab was used last. */
+    var startOnHome: Boolean
+        get() = bool("startOnHome", true)
+        set(v) = putBool("startOnHome", v)
+    var lastTab: Int
+        get() = sp.getInt("lastTab", 0)
+        set(v) = sp.edit().putInt("lastTab", v).apply()
+
+    /** The last radio station played, as JSON, for Home's "carry on" row. */
+    var lastStation: String
+        get() = str("lastStation")
+        set(v) = put("lastStation", v)
+
     /** 0 follows the phone's own setting, 1 is always dark, 2 is always light. */
     var themeMode: Int
         get() = sp.getInt("themeMode", 0)

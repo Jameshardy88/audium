@@ -1,5 +1,6 @@
 package app.homeplay
 
+import androidx.compose.material.icons.filled.Home
 import app.homeplay.R
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -465,6 +466,7 @@ class ScreenshotTest {
                     MiniPlayer(onOpen = {}, player = player)
                     app.homeplay.ui.GlassTabBar(
                         listOf(
+                            app.homeplay.ui.TabSpec("Home", androidx.compose.material.icons.Icons.Filled.Home),
                             app.homeplay.ui.TabSpec("Music", androidx.compose.material.icons.Icons.Filled.MusicNote),
                             app.homeplay.ui.TabSpec("Books", androidx.compose.material.icons.Icons.Filled.AutoStories),
                             app.homeplay.ui.TabSpec("Podcasts", androidx.compose.material.icons.Icons.Filled.Podcasts),
@@ -754,5 +756,30 @@ class ScreenshotTest {
         c.drawBitmap(s, (px * 2 + 80).toFloat(), 0f, null)
         val dir = File("build/shots").apply { mkdirs() }
         File(dir, "app_icon.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    @Test @Config(qualifiers = "w400dp-h1600dp-night-xxhdpi") fun homeTall() {
+        val book = app.homeplay.data.AbsItem("b1", "Project Hail Mary", "Andy Weir", 58000.0, false)
+        val book2 = app.homeplay.data.AbsItem("b2", "The Way of Kings", "Brandon Sanderson", 160000.0, false)
+        val show = app.homeplay.data.AbsItem("p1", "The Rest Is History", "Goalhanger", 0.0, true)
+        val eps = listOf("The Fall of Rome, Part 2" to 3500.0, "Napoleon in Egypt" to 4100.0, "The Tudors" to 2900.0).mapIndexed { i, (t, d) ->
+            app.homeplay.data.AbsEpisodeRef(show, app.homeplay.data.AbsEpisode("e$i", t, "i$i", "mp3", d, 0L))
+        }
+        Abs.progress = mapOf("b1" to app.homeplay.data.ServerProgress(22000.0, 0.39, 0L, false))
+        val mix = app.homeplay.data.Mixes.Mix("m1", "Daily Mix 1", "Daft Punk, Justice and more", "c1", songs)
+        val now = java.time.LocalDateTime.now()
+        val plays = (1..10).map { d ->
+            val at = now.minusDays(d.toLong()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            app.homeplay.data.Play("x$d", "podcast", "p1", "", "t", "c", "", emptyList(), "", at, 0L, 2400.0, 0.0, 0.0, 0.0, 0)
+        }
+        val d = app.homeplay.ui.HomeData(
+            book = book, books = listOf(book, book2), episodes = eps, podcastLibrary = "lp",
+            mixes = listOf(mix, mix.copy(id = "m2", title = "Daily Mix 2", coverArt = "c2")), rediscover = albums,
+            station = app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "", "rock", "GB", false),
+            order = app.homeplay.data.HomeOrder.compute(plays),
+            goal = app.homeplay.data.Goal.week(plays + plays.map { it.copy(started = System.currentTimeMillis() - 60_000, seconds = 1080.0) }, 30),
+            weekSeconds = 6 * 3600.0 + 1200,
+        )
+        val last = app.homeplay.ui.LastPlayed("music", "Get Lucky", "Daft Punk", "http://127.0.0.1:9/cover/c1", null, null)
+        shot("home_tall") { app.homeplay.ui.HomeScreen(preview = d, previewLast = last) }
     }
 }

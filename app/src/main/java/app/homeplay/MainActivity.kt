@@ -1,5 +1,6 @@
 package app.homeplay
 
+import androidx.compose.material.icons.filled.Home
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -118,12 +119,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 }
 
-private val roots = listOf(Screen.MusicHome, Screen.BooksHome, Screen.PodcastsHome, Screen.RadioHome)
+private val roots = listOf(Screen.Home, Screen.MusicHome, Screen.BooksHome, Screen.PodcastsHome, Screen.RadioHome)
 
 @Composable
 private fun App() {
     var tab by rememberSaveable {
-        mutableIntStateOf(if (!Prefs.ndConfigured && Prefs.absConfigured) 1 else 0)
+        mutableIntStateOf(if (Prefs.startOnHome) 0 else Prefs.lastTab.coerceIn(0, 4))
     }
     val stacks = remember { roots.map { mutableStateListOf<Screen>(it) } }
     var nowPlaying by remember { mutableStateOf(false) }
@@ -163,10 +164,11 @@ private fun App() {
     )
 
     val tabs = listOf(
-        Triple("Music", Icons.Filled.MusicNote, 0),
-        Triple("Books", Icons.Filled.AutoStories, 1),
-        Triple("Podcasts", Icons.Filled.Podcasts, 2),
-        Triple("Radio", Icons.Filled.Radio, 3),
+        Triple("Home", Icons.Filled.Home, 0),
+        Triple("Music", Icons.Filled.MusicNote, 1),
+        Triple("Books", Icons.Filled.AutoStories, 2),
+        Triple("Podcasts", Icons.Filled.Podcasts, 3),
+        Triple("Radio", Icons.Filled.Radio, 4),
     )
 
     Box(Modifier.fillMaxSize()) {
@@ -186,6 +188,7 @@ private fun App() {
                             while (stacks[i].size > 1) stacks[i].removeAt(stacks[i].lastIndex)
                         } else {
                             tab = i
+                            Prefs.lastTab = i
                         }
                     }
                 }
@@ -240,6 +243,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.PodcastSearch -> PodcastSearchScreen()
         Screen.UpNext -> app.homeplay.ui.UpNextScreen()
         Screen.PodcastSetup -> app.homeplay.ui.PodcastSetupScreen()
+        Screen.Home -> app.homeplay.ui.HomeScreen()
         Screen.Downloads -> app.homeplay.ui.DownloadsScreen()
         is Screen.Stats -> app.homeplay.ui.StatsScreen(screen.section)
         Screen.SearchAll -> app.homeplay.ui.SearchAllScreen()

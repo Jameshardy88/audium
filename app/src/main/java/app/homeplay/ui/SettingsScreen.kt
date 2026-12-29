@@ -302,6 +302,11 @@ private fun AppearancePage() {
         Appearance.labels.forEachIndexed { i, label -> ThemeTile(i, label, Appearance.mode == i, Modifier.weight(1f)) { Appearance.set(i) } }
     }
     GroupFooter("Follow phone switches between light and dark with your phone's own setting. The player always uses the colours of what's playing.")
+    var home by remember { mutableStateOf(Prefs.startOnHome) }
+    GroupTitle("WHEN AUDIUM OPENS")
+    Group {
+        SwitchRow("Open on Home", home, info = "Off: Audium opens on whichever tab you used last.") { home = it; Prefs.startOnHome = it }
+    }
 }
 
 /** A small picture of the app in that theme, with a lime ring when chosen. */

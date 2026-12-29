@@ -126,7 +126,25 @@ object Playback {
         extras = bundleOf(Items.KIND to "radio", Items.HLS to s.hls, Items.STATION to s.name),
     )
 
-    fun playStation(s: Station) = queue(Plan(listOf(stationItem(s)), 0, 0L, 1f))
+    fun playStation(s: Station) {
+        Prefs.lastStation = org.json.JSONObject().put("id", s.id).put("name", s.name).put("url", s.url).put("logo", s.logo)
+            .put("tags", s.tags).put("country", s.country).put("hls", s.hls).toString()
+        queue(Plan(listOf(stationItem(s)), 0, 0L, 1f))
+    }
+
+    fun lastStation(): Station? = runCatching {
+        val o = org.json.JSONObject(Prefs.lastStation)
+        Station(o.getString("id"), o.getString("name"), o.getString("url"), o.optString("logo"), o.optString("tags"), o.optString("country"), o.optBoolean("hls"))
+    }.getOrNull()
+
+    /** Carries on with whatever was playing last, from where it stopped. */
+    fun resumeLast(context: Context): Boolean {
+        val c = controller ?: return false
+        if (c.mediaItemCount > 0) { c.play(); return true }
+        val saved = app.homeplay.playback.LastQueue.load(context) ?: return false
+        queue(Plan(saved.items, saved.index, saved.positionMs, 1f))
+        return true
+    }
 
     // ---------- Books and podcasts
 

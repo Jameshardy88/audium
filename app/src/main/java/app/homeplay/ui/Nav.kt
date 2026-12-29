@@ -11,6 +11,7 @@ import app.homeplay.data.Playlist
 /** Every page in the app. Each tab keeps its own history of these. */
 sealed interface Screen {
     // Tab home pages
+    data object Home : Screen
     data object MusicHome : Screen
     data object BooksHome : Screen
     data object PodcastsHome : Screen
