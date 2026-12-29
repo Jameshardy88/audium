@@ -261,14 +261,44 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
             }
         },
     ) { d ->
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
         Column {
+            QuickLinks(listOf(
+                QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks, primary = true) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
+                QuickLink("Series", Icons.Filled.AutoStories) { nav.push(Screen.SeriesList(libraryId)) },
+                QuickLink("Authors", Icons.Filled.Person) { nav.push(Screen.AuthorList(libraryId)) },
+                QuickLink("In Progress", Icons.Filled.HourglassTop) { nav.push(Screen.BookGrid("In Progress", libraryId, Abs.filter("progress", "in-progress"), "media.metadata.title", false)) },
+                QuickLink("New", Icons.Filled.NewReleases) { nav.push(Screen.BookGrid("Recently Added", libraryId, null, "addedAt", true)) },
+                QuickLink("Finished", Icons.Filled.TaskAlt) { nav.push(Screen.BookGrid("Finished", libraryId, Abs.filter("progress", "finished"), "media.metadata.title", false)) },
+            ))
+            val current = d.shelves.firstOrNull { it.id == "continue-listening" }?.items?.firstOrNull()
+            if (current != null) {
+                val p = Abs.progress[current.id]
+                val frac = (p?.progress ?: 0.0).toFloat()
+                Spacer(Modifier.height(20.dp))
+                HeroCard(
+                    art = Abs.coverUrl(current.id),
+                    label = "KEEP LISTENING",
+                    title = current.title,
+                    subtitle = current.author,
+                    progress = frac,
+                    timeLeft = if (current.duration > 0) "${fmtLong(current.duration * (1 - frac))} left" else null,
+                    playLabel = "Resume",
+                    onOpen = { nav.push(Screen.BookPage(current)) },
+                    onPlay = { scope.resume(ctx, current.id) },
+                )
+            }
             d.shelves.forEachIndexed { i, shelf ->
                 val label = friendlyLabel(shelf.id, shelf.label)
                 when {
                     shelf.items.isNotEmpty() -> {
                         val continuing = shelf.id == "continue-listening"
-                        ShelfHeader(label)
-                        TileRow(shelf.items) { BookTile(it, width = if (continuing) 160.dp else 140.dp, showPlay = continuing) }
+                        val rest = if (continuing) shelf.items.drop(1) else shelf.items
+                        if (rest.isNotEmpty()) {
+                            ShelfHeader(if (continuing) "Also Listening" else label)
+                            TileRow(rest) { BookTile(it, width = if (i <= 1) 160.dp else 140.dp, showPlay = continuing) }
+                        }
                     }
                     shelf.series.isNotEmpty() -> {
                         ShelfHeader(label) { nav.push(Screen.SeriesList(libraryId)) }
@@ -299,21 +329,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
                 }
             }
 
-            ShelfHeader("Browse")
-            BrowseRow(Icons.AutoMirrored.Filled.LibraryBooks, "All Books") {
-                nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false))
-            }
-            BrowseRow(Icons.Filled.NewReleases, "Recently Added") {
-                nav.push(Screen.BookGrid("Recently Added", libraryId, null, "addedAt", true))
-            }
-            BrowseRow(Icons.Filled.HourglassTop, "In Progress") {
-                nav.push(Screen.BookGrid("In Progress", libraryId, Abs.filter("progress", "in-progress"), "media.metadata.title", false))
-            }
-            BrowseRow(Icons.Filled.TaskAlt, "Finished") {
-                nav.push(Screen.BookGrid("Finished", libraryId, Abs.filter("progress", "finished"), "media.metadata.title", false))
-            }
-            BrowseRow(Icons.Filled.AutoStories, "Series") { nav.push(Screen.SeriesList(libraryId)) }
-            BrowseRow(Icons.Filled.Person, "Authors") { nav.push(Screen.AuthorList(libraryId)) }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -695,8 +711,6 @@ fun PodcastsHome() {
         actions = {
             if (Prefs.absConfigured) {
                 IconButton(onClick = { nav.push(Screen.Stats("podcast")) }) { Icon(Icons.Filled.BarChart, "Listening stats", tint = MaterialTheme.colorScheme.primary) }
-            IconButton(onClick = { nav.push(Screen.UpNext) }) { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, "Up Next", tint = MaterialTheme.colorScheme.primary) }
-            IconButton(onClick = { nav.push(Screen.PodcastSearch) }) { Icon(Icons.Filled.AddCircleOutline, "Find new podcasts", tint = MaterialTheme.colorScheme.primary) }
             }
             IconButton(onClick = { nav.push(Screen.SearchAll) }) { Icon(Icons.Filled.Search, "Search everything", tint = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.primary) }
@@ -719,6 +733,7 @@ internal data class PodcastHomeData(val shelves: List<app.homeplay.data.AbsShelf
 @Composable
 private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
     val cols = gridColumns()
+    val ctx = LocalContext.current
     Loader(
         cacheKey = "pod-home-$libraryId",
         load = {
@@ -733,15 +748,42 @@ private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
         },
     ) { d ->
         val nav = LocalNav.current
+        val scope = rememberCoroutineScope()
         Column {
-            val newOnes = unplayed(d.fresh).filter { e -> d.shelves.none { it.id == "continue-listening" && it.episodes.any { x -> x.episode.id == e.episode.id } } }
+            QuickLinks(listOf(
+                QuickLink("Up Next", Icons.AutoMirrored.Filled.PlaylistPlay, primary = true) { nav.push(Screen.UpNext) },
+                QuickLink("New Episodes", Icons.Filled.NewReleases) { nav.push(Screen.NewEpisodes(libraryId)) },
+                QuickLink("Find Podcasts", Icons.Filled.AddCircleOutline) { nav.push(Screen.PodcastSearch) },
+            ))
+            val continuing = d.shelves.firstOrNull { it.id == "continue-listening" }?.episodes.orEmpty()
+            val heroEp = continuing.firstOrNull() ?: unplayed(d.fresh).firstOrNull()
+            if (heroEp != null) {
+                val p = Abs.progress[Abs.progressKey(heroEp.item.id, heroEp.episode.id)]
+                val frac = (p?.progress ?: 0.0).toFloat()
+                Spacer(Modifier.height(20.dp))
+                HeroCard(
+                    art = Abs.coverUrl(heroEp.item.id),
+                    label = if (frac > 0.005f) "CONTINUE LISTENING" else "NEW EPISODE",
+                    title = heroEp.episode.title,
+                    subtitle = heroEp.item.title,
+                    progress = if (frac > 0.005f) frac else null,
+                    timeLeft = if (frac > 0.005f && heroEp.episode.duration > 0) "${fmtLong(heroEp.episode.duration * (1 - frac))} left" else null,
+                    playLabel = if (frac > 0.005f) "Resume" else "Play",
+                    onOpen = { nav.push(Screen.PodcastPage(heroEp.item)) },
+                    onPlay = { scope.resume(ctx, heroEp.item.id, heroEp.episode.id) },
+                )
+            }
+            val newOnes = unplayed(d.fresh).filter { e -> e.episode.id != heroEp?.episode?.id && d.shelves.none { it.id == "continue-listening" && it.episodes.any { x -> x.episode.id == e.episode.id } } }
             if (newOnes.isNotEmpty()) {
                 ShelfHeader("New Episodes") { nav.push(Screen.NewEpisodes(libraryId)) }
                 TileRow(newOnes.take(15)) { EpisodeTile(it, showPlay = true) }
             }
             d.shelves.filter { it.episodes.isNotEmpty() && it.id != "newest-episodes" }.forEach { shelf ->
-                ShelfHeader(friendlyLabel(shelf.id, shelf.label))
-                TileRow(shelf.episodes) { EpisodeTile(it, showPlay = true) }
+                val eps = shelf.episodes.filter { it.episode.id != heroEp?.episode?.id }
+                if (eps.isNotEmpty()) {
+                    ShelfHeader(if (shelf.id == "continue-listening") "Also Listening" else friendlyLabel(shelf.id, shelf.label))
+                    TileRow(eps) { EpisodeTile(it, showPlay = true) }
+                }
             }
             if (offline.isNotEmpty()) {
                 ShelfHeader("On This Phone")

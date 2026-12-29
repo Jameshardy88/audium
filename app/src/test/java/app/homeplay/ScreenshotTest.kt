@@ -407,4 +407,10 @@ class ScreenshotTest {
         ))
         shot("music_home_tall") { MusicHome() }
     }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h1500dp-night-xxhdpi")
+    fun booksHomeTall() = shot("books_home_tall") { BooksHome() }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w400dp-h1500dp-night-xxhdpi")
+    fun podcastsHomeTall() = shot("podcasts_home_tall") { PodcastsHome() }
 }

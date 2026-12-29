@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,36 +68,68 @@ fun HomeGreeting() {
 fun JumpBackInCard(album: Album, label: String = "JUMP BACK IN") {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    val art = Navidrome.coverUrl(album.coverArt, 600)
+    HeroCard(
+        art = Navidrome.coverUrl(album.coverArt, 600),
+        label = label,
+        title = album.name,
+        subtitle = album.artist,
+        onOpen = { nav.push(Screen.AlbumPage(album)) },
+        onPlay = { scope.launch { runCatching { Playback.playSongs(Navidrome.album(album.id).second, 0) } } },
+    )
+}
+
+/**
+ * The large glowing card at the top of a tab: artwork, what it is, and a Play button.
+ * With progress, shows how far through you are and the time left.
+ */
+@Composable
+fun HeroCard(
+    art: String?,
+    label: String,
+    title: String,
+    subtitle: String,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    progress: Float? = null,
+    playLabel: String = "Play",
+    timeLeft: String? = null,
+) {
     val palette = rememberArtPalette(art) ?: listOf(Color(0xFF3A1430), Color(0xFFFF2D55), Color(0xFF5B2A86), Color(0xFFFF8A65))
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier
             .padding(horizontal = 20.dp)
             .fillMaxWidth()
-            .height(212.dp)
+            .heightIn(min = 212.dp)
             .pressScale(source, 0.97f)
             .clip(RoundedCornerShape(28.dp))
-            .clickable(interactionSource = source, indication = null) { nav.push(Screen.AlbumPage(album)) },
+            .clickable(interactionSource = source, indication = null, onClick = onOpen),
     ) {
-        AuroraBackground(palette, playing = true, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.0f), Color.Black.copy(alpha = 0.35f)))))
-        Row(Modifier.fillMaxSize().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(art, Modifier.size(150.dp), corner = 16.dp, elevation = 24.dp)
+        AuroraBackground(palette, playing = true, modifier = Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.0f), Color.Black.copy(alpha = 0.35f)))))
+        Row(Modifier.fillMaxWidth().heightIn(min = 212.dp).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(art, Modifier.size(if (progress != null) 132.dp else 150.dp), corner = 16.dp, elevation = 24.dp)
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.12.em), color = Color.White.copy(alpha = 0.75f))
+                Text(label, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.1.em), color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    album.name,
+                    title,
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 25.sp, letterSpacing = (-0.025).em),
-                    color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    color = Color.White, maxLines = if (progress != null) 2 else 3, overflow = TextOverflow.Ellipsis,
                 )
-                Text(album.artist, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(14.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (progress != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
+                        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(Color.White))
+                    }
+                    if (timeLeft != null) Text(timeLeft, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 4.dp))
+                }
+                Spacer(Modifier.height(12.dp))
                 val playSource = remember { MutableInteractionSource() }
                 Surface(
-                    onClick = { scope.launch { runCatching { Playback.playSongs(Navidrome.album(album.id).second, 0) } } },
+                    onClick = onPlay,
                     shape = CircleShape, color = Color.White, contentColor = Color.Black,
                     interactionSource = playSource,
                     modifier = Modifier.pressScale(playSource, 0.9f),
@@ -104,7 +137,7 @@ fun JumpBackInCard(album: Album, label: String = "JUMP BACK IN") {
                     Row(Modifier.padding(start = 12.dp, end = 18.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Play", style = MaterialTheme.typography.labelLarge)
+                        Text(playLabel, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -112,22 +145,29 @@ fun JumpBackInCard(album: Album, label: String = "JUMP BACK IN") {
     }
 }
 
+/** One quick link pill. */
+data class QuickLink(val label: String, val icon: ImageVector, val primary: Boolean = false, val go: () -> Unit)
+
+/** A row of glassy pills for getting around a tab. */
+@Composable
+fun QuickLinks(links: List<QuickLink>) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
+        items(links) { l -> Pill(l.label, l.icon, l.primary, l.go) }
+    }
+}
+
 /** Shuffle plus quick ways into the library, as a row of glassy pills. */
 @Composable
 fun MusicQuickLinks(onShuffle: () -> Unit) {
     val nav = LocalNav.current
-    data class Link(val label: String, val icon: ImageVector, val go: () -> Unit)
-    val links = listOf(
-        Link("Artists", Icons.Filled.Person) { nav.push(Screen.Artists) },
-        Link("Albums", Icons.Filled.Album) { nav.push(Screen.AlbumList("Albums", "alphabeticalByName")) },
-        Link("Playlists", Icons.AutoMirrored.Filled.QueueMusic) { nav.push(Screen.Playlists) },
-        Link("Loved", Icons.Filled.Favorite) { nav.push(Screen.LovedSongs) },
-        Link("Genres", Icons.Filled.Category) { nav.push(Screen.Genres) },
-    )
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 18.dp)) {
-        item { Pill("Shuffle", Icons.Filled.Shuffle, primary = true, onClick = onShuffle) }
-        items(links) { l -> Pill(l.label, l.icon, onClick = l.go) }
-    }
+    QuickLinks(listOf(
+        QuickLink("Shuffle", Icons.Filled.Shuffle, primary = true, go = onShuffle),
+        QuickLink("Artists", Icons.Filled.Person) { nav.push(Screen.Artists) },
+        QuickLink("Albums", Icons.Filled.Album) { nav.push(Screen.AlbumList("Albums", "alphabeticalByName")) },
+        QuickLink("Playlists", Icons.AutoMirrored.Filled.QueueMusic) { nav.push(Screen.Playlists) },
+        QuickLink("Loved", Icons.Filled.Favorite) { nav.push(Screen.LovedSongs) },
+        QuickLink("Genres", Icons.Filled.Category) { nav.push(Screen.Genres) },
+    ))
 }
 
 @Composable
