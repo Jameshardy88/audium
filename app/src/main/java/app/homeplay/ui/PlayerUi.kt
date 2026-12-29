@@ -237,7 +237,7 @@ fun MiniPlayer(onOpen: () -> Unit, player: Player? = Playback.controller) {
                         Text(s.title, maxLines = 1, style = MaterialTheme.typography.titleSmall, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 3000))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (s.isRadio) {
-                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(Lime))
                                 Spacer(Modifier.width(5.dp))
                             }
                             Text(s.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = onBg.copy(alpha = 0.72f))
@@ -292,7 +292,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     var pullDown by remember { mutableFloatStateOf(0f) }
 
-    val tint = rememberArtColor(s.art) ?: Color(0xFF2A2A30)
+    val tint = rememberArtColor(s.art) ?: Color(0xFF1C1D22)
     val top by animateColorAsState(Color(tint.red * 0.85f, tint.green * 0.85f, tint.blue * 0.85f), label = "top")
     val bottom by animateColorAsState(Color(tint.red * 0.25f, tint.green * 0.25f, tint.blue * 0.25f), label = "bottom")
     val artScale by animateFloatAsState(if (s.playWhenReady) 1f else 0.82f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "art")

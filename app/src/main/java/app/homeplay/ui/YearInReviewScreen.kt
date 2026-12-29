@@ -65,7 +65,7 @@ private class ReviewCard(val colors: List<Color>, val content: @Composable () ->
 fun YearInReviewScreen(preview: Stats.Data? = null, year: Int = YearReview.defaultYear(), shareable: Boolean = true) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
+    Box(Modifier.fillMaxSize().background(Ink)) {
         Loader("year-review-$year", load = { YearReview.build(preview ?: Stats.load(ctx), year) }) { r ->
             val cards = remember(r) { cardsFor(r) }
             val pager = rememberPagerState { cards.size }
@@ -127,7 +127,7 @@ private fun hrs(seconds: Double): String {
 }
 
 @Composable
-private fun Kicker(text: String) = Text(text.uppercase(), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+private fun Kicker(text: String) = Text(text.uppercase(), color = Lime, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
 
 @Composable
 private fun Big(text: String, size: Int = 64) = Text(text, color = Color.White, fontSize = size.sp, lineHeight = (size * 1.05).sp, fontWeight = FontWeight.Black)
@@ -141,13 +141,13 @@ private fun Art(url: String?) {
 }
 
 private val grad = listOf(
-    listOf(Color(0xFFFF2D55), Color(0xFF5E17EB)),
-    listOf(Color(0xFF257DE0), Color(0xFF0B2C5E)),
-    listOf(Color(0xFF00A888), Color(0xFF07413A)),
-    listOf(Color(0xFFF47230), Color(0xFF6B1D0B)),
-    listOf(Color(0xFFD28E05), Color(0xFF4A2A00)),
-    listOf(Color(0xFF8E2DE2), Color(0xFF1B0B3A)),
-    listOf(Color(0xFFFF2D55), Color(0xFF2A0A12)),
+    listOf(Color(0xFF4A600C), Ink),
+    listOf(Color(0xFF2A2B31), Ink),
+    listOf(Color(0xFF34470B), Color(0xFF14160F)),
+    listOf(Color(0xFF1E1F24), Ink),
+    listOf(Color(0xFF5F7A0F), Color(0xFF1A2205)),
+    listOf(Color(0xFF34353B), Ink),
+    listOf(Color(0xFF4A600C), Ink),
 )
 
 private fun cardsFor(r: YearReview): List<ReviewCard> {

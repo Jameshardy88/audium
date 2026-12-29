@@ -92,8 +92,8 @@ fun SettingsScreen() {
                         Modifier.fillMaxWidth().clickable { nav.push(Screen.SettingsPage(sec.id)) }.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Icon(sec.icon, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(32.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {

@@ -61,10 +61,10 @@ private fun sectionName(k: String) = SECTIONS.firstOrNull { it.first == k }?.sec
 private fun sectionColor(kind: String): Color {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     return when (kind) {
-        "book" -> if (dark) Color(0xFF338CED) else Color(0xFF257DE0)
-        "podcast" -> if (dark) Color(0xFFE76624) else Color(0xFFF47230)
-        "music" -> if (dark) Color(0xFF00A888) else Color(0xFF00B894)
-        else -> if (dark) Color(0xFFD28E05) else Color(0xFFF2A600)
+        "book" -> if (dark) Lime else Color(0xFF5F7A0F)
+        "podcast" -> if (dark) Paper else Ink
+        "music" -> LimeDeep
+        else -> PaperDim
     }
 }
 
@@ -90,13 +90,13 @@ fun StatsScreen(start: String, preview: Stats.Data? = null) {
             val nav = LocalNav.current
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFF2D55), Color(0xFF5E17EB))))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Lime, LimeDeep)))
                     .clickable { nav.push(Screen.YearInReview) }
                     .padding(18.dp),
             ) {
                 Column {
-                    Text("Your $year in Review", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Your year of listening, in a few swipes", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    Text("Your $year in Review", color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Your year of listening, in a few swipes", color = Ink.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

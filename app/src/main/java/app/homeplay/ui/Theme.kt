@@ -17,8 +17,21 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.homeplay.R
 
-val Accent = Color(0xFFFF375F)
-private val AccentLight = Color(0xFFFF2D55)
+/*
+ * Audium's own colours: Black, White and Acid Lime, used roughly in golden-ratio proportions
+ * (about 62% black, 24% white, 14% lime). Lime is the accent. Artwork colours are separate.
+ */
+val Ink = Color(0xFF0F1014)
+val Paper = Color(0xFFF2F2F0)
+val Lime = Color(0xFFB8F01E)
+/** Lime stepped towards black by the golden ratio, for a second accent shade. */
+val LimeDeep = Color(0xFF779918)
+/** White stepped towards black by the golden ratio, for secondary text. */
+val PaperDim = Color(0xFF9C9D9A)
+
+val Accent = Lime
+/** Lime is too pale to read as text on white, so light mode uses a deeper shade for text. */
+private val AccentLight = Color(0xFF5F7A0F)
 
 val Inter = FontFamily(
     Font(R.font.inter_400, FontWeight.Normal),
@@ -48,30 +61,31 @@ private val AppTypography = Typography(
 
 private val Dark = darkColorScheme(
     primary = Accent,
-    onPrimary = Color.White,
+    onPrimary = Ink,
     secondary = Accent,
-    background = Color(0xFF0B0B0D),
-    onBackground = Color(0xFFF5F5F7),
-    surface = Color(0xFF0B0B0D),
-    onSurface = Color(0xFFF5F5F7),
-    surfaceVariant = Color(0xFF1C1C1F),
-    onSurfaceVariant = Color(0xFF98989F),
-    surfaceContainer = Color(0xFF161618),
-    surfaceContainerHigh = Color(0xFF1F1F22),
-    surfaceContainerHighest = Color(0xFF2A2A2E),
-    surfaceContainerLow = Color(0xFF121214),
-    outline = Color(0xFF3A3A3E),
-    outlineVariant = Color(0xFF26262A),
+    onSecondary = Ink,
+    background = Ink,
+    onBackground = Paper,
+    surface = Ink,
+    onSurface = Paper,
+    surfaceVariant = Color(0xFF1C1D22),
+    onSurfaceVariant = PaperDim,
+    surfaceContainer = Color(0xFF17181C),
+    surfaceContainerHigh = Color(0xFF1E1F24),
+    surfaceContainerHighest = Color(0xFF292A30),
+    surfaceContainerLow = Color(0xFF131418),
+    outline = Color(0xFF34353B),
+    outlineVariant = Color(0xFF222328),
 )
 
 private val Light = lightColorScheme(
     primary = AccentLight,
-    onPrimary = Color.White,
+    onPrimary = Paper,
     secondary = AccentLight,
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF111113),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF111113),
+    background = Paper,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
     surfaceVariant = Color(0xFFF2F2F7),
     onSurfaceVariant = Color(0xFF6E6E73),
     surfaceContainer = Color(0xFFF5F5F8),

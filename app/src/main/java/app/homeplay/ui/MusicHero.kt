@@ -100,7 +100,7 @@ fun HeroCard(
     fallbackIcon: ImageVector? = null,
 ) {
     val palette = rememberArtPalette(art) ?: if (art == null) colourFor(title).let { listOf(it, it, it.copy(alpha = 0.6f), it) }
-        else listOf(Color(0xFF3A1430), Color(0xFFFF2D55), Color(0xFF5B2A86), Color(0xFFFF8A65))
+        else listOf(Ink, LimeDeep, Color(0xFF1C1D22), Lime)
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier
@@ -190,12 +190,12 @@ private fun Pill(label: String, icon: ImageVector, primary: Boolean = false, onC
         onClick = onClick,
         shape = CircleShape,
         color = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (primary) Color.White else MaterialTheme.colorScheme.onSurface,
+        contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         interactionSource = source,
         modifier = Modifier.pressScale(source, 0.92f),
     ) {
         Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, modifier = Modifier.size(18.dp), tint = if (primary) Color.White else MaterialTheme.colorScheme.primary)
+            Icon(icon, null, modifier = Modifier.size(18.dp), tint = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
             Text(label, style = MaterialTheme.typography.labelLarge)
         }
@@ -212,7 +212,7 @@ fun MixCards(mixes: List<Mixes.Mix>) {
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(mixes) { m ->
                 val art = Navidrome.coverUrl(m.coverArt, 500)
-                val tint = rememberArtColor(art) ?: Color(0xFF333340)
+                val tint = rememberArtColor(art) ?: Color(0xFF1C1D22)
                 val source = remember { MutableInteractionSource() }
                 Box(
                     Modifier.width(176.dp).aspectRatio(0.78f).pressScale(source, 0.95f).clip(RoundedCornerShape(22.dp))

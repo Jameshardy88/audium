@@ -212,7 +212,7 @@ private fun StationTile(s: Station, playing: Boolean) {
             if (logo != null) Cover(logo, Modifier.size(84.dp), corner = 18.dp, elevation = 8.dp)
             if (playing) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp), color = androidx.compose.ui.graphics.Color(0xFFFF3B30), contentColor = androidx.compose.ui.graphics.Color.White,
+                    shape = RoundedCornerShape(8.dp), color = Lime, contentColor = Ink,
                     modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
                 ) { Text("LIVE", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) }
             }

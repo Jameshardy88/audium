@@ -251,6 +251,7 @@ fun GlassTabBar(tabs: List<TabSpec>, selected: Int, onSelect: (Int) -> Unit) {
 
 /** A pleasant colour picked from a name, for things with no artwork. */
 fun colourFor(name: String): Color {
-    val hues = listOf(0xFFE5395B, 0xFF7B4DFF, 0xFF1FA2A6, 0xFFF08A24, 0xFF3D7BF7, 0xFFB23CC9, 0xFF2BAE66)
+    // Audium's own shades (not artwork), so stations without a logo stay on-brand.
+    val hues = listOf(0xFF5F7A0F, 0xFF2A2B31, 0xFF3D4F0C, 0xFF3A3B42, 0xFF779918)
     return Color(hues[(name.hashCode() and 0x7fffffff) % hues.size])
 }
