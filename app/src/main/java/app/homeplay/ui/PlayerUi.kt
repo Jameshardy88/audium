@@ -1,5 +1,12 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -357,27 +364,9 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
             )
         }
 
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Grabber
-            Box(
-                Modifier.padding(top = 8.dp).size(width = 40.dp, height = 5.dp).clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.35f)).clickable(onClick = onClose),
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close", tint = Color.White) }
-                Text(
-                    when (s.kind) { "book" -> "AUDIOBOOK"; "podcast" -> "PODCAST"; "radio" -> "RADIO"; else -> "NOW PLAYING" },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.7f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CastButton() }
-            }
-
+        val sideways = isSideways()
+        // The big cover, or the words of the song in its place.
+        val showpiece: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
             if (showLyrics && s.isMusic) {
                 LyricsView(s, c, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
             } else {
@@ -386,7 +375,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 var swipe by remember { mutableFloatStateOf(0f) }
                 val swipeAnim by animateFloatAsState(swipe, spring(dampingRatio = 0.7f, stiffness = 400f), label = "swipe")
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(1f).then(
+                    (if (sideways) Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true) else Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1f)).then(
                         if (s.isMusic) Modifier.pointerInput(s.mediaId) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -418,7 +407,9 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 }
                 Spacer(Modifier.weight(0.4f))
             }
-
+        }
+        // Title, progress and buttons.
+        val controls: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
             // Title
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.animation.AnimatedVisibility(showLyrics && s.isMusic) {
@@ -466,7 +457,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (sideways) 6.dp else 14.dp))
 
             if (s.isRadio) {
                 Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -517,7 +508,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 Text("-" + fmt(rangeEnd - shown), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
             }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (sideways) 6.dp else 18.dp))
 
             // Transport
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -578,6 +569,45 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 }
                 Text("Sleep in ${fmt(left / 1000.0)}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 8.dp))
             }
+        }
+
+        if (sideways) {
+            val edges = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().windowInsetsPadding(edges)) {
+                Row(Modifier.fillMaxSize().padding(start = 52.dp, end = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(0.85f).fillMaxHeight().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) { showpiece() }
+                    Spacer(Modifier.width(36.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(top = 44.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spacer(Modifier.weight(0.3f))
+                        controls()
+                    }
+                }
+                IconButton(onClick = onClose, modifier = Modifier.padding(4.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "Close", tint = Color.White) }
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 20.dp).size(48.dp), contentAlignment = Alignment.Center) { CastButton() }
+            }
+        } else Column(
+            Modifier.align(Alignment.TopCenter).widthIn(max = 620.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Grabber
+            Box(
+                Modifier.padding(top = 8.dp).size(width = 40.dp, height = 5.dp).clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f)).clickable(onClick = onClose),
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close", tint = Color.White) }
+                Text(
+                    when (s.kind) { "book" -> "AUDIOBOOK"; "podcast" -> "PODCAST"; "radio" -> "RADIO"; else -> "NOW PLAYING" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CastButton() }
+            }
+
+            showpiece()
+            controls()
         }
     }
 

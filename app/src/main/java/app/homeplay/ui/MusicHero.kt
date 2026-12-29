@@ -270,30 +270,30 @@ fun PageHero(
             AuroraBackground(palette, playing = true, modifier = Modifier.matchParentSize())
         }
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to bg.copy(alpha = 0.1f), 0.55f to bg.copy(alpha = 0.55f), 1f to bg)))
-        Column(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(top = 64.dp, bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.fillMaxWidth(coverFraction).aspectRatio(1f), contentAlignment = Alignment.Center) {
+        val wide = isWide()
+        val side = if (wide) 0.dp else 28.dp
+        val picture: @Composable (Modifier) -> Unit = { size ->
+            Box(size.aspectRatio(1f), contentAlignment = Alignment.Center) {
                 if (palette != null) ArtGlow(palette[1], playing = true, modifier = Modifier.matchParentSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f })
                 Cover(cover, Modifier.fillMaxSize().travelSpot(rememberHeaderKey(), cover, 20.dp), corner = 20.dp, elevation = 30.dp)
             }
-            Spacer(Modifier.height(24.dp))
+        }
+        val words: @Composable () -> Unit = {
             Text(
                 title,
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em, lineHeight = 32.sp),
-                textAlign = TextAlign.Center,
+                textAlign = if (wide) TextAlign.Start else TextAlign.Center,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 28.dp),
+                modifier = Modifier.padding(horizontal = side),
             )
             if (subtitle.isNotEmpty()) {
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp).let { if (onSubtitle != null) it.clickable(onClick = onSubtitle) else it },
+                    textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = side, vertical = 4.dp).let { if (onSubtitle != null) it.clickable(onClick = onSubtitle) else it },
                 )
             }
             if (meta.isNotEmpty()) {
@@ -301,10 +301,28 @@ fun PageHero(
                     meta.uppercase(),
                     style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.08.em),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 2.dp),
+                    textAlign = if (wide) TextAlign.Start else TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = side, vertical = 2.dp),
                 )
             }
+        }
+        if (wide) {
+            // Cover on the left, details beside it, so the songs or chapters aren't pushed off the bottom.
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 56.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                picture(Modifier.width(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480) 170.dp else 260.dp))
+                Spacer(Modifier.width(28.dp))
+                Column(Modifier.weight(1f)) { words() }
+            }
+        } else Column(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(top = 64.dp, bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            picture(Modifier.fillMaxWidth(coverFraction))
+            Spacer(Modifier.height(24.dp))
+            words()
         }
     }
 }

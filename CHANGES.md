@@ -1,6 +1,4 @@
-- Swipe a song right to play it next, or left to love it.
-- Press and hold any album, playlist, book or episode cover for quick options: play, queue, download, mark as finished and more.
-- Up Next and the music queue: drag the handle to change the order.
-- Pull down on any page to refresh it.
-- Artists, Albums, All Books and Authors have a letter strip down the side. Run a finger along it to jump. Long lists also open faster.
-- Songs can no longer be added to the queue in the middle of a book or podcast.
+- Sideways and tablets: turn your phone and the player puts the cover on one side and the controls on the other. The tabs move to the left, and album, book and show pages put the cover beside the details.
+- Turning the phone no longer sends you back to the start of a tab or closes the player.
+- Radio: stations are now big colourful tiles in the colours of their own logo, each with a star to keep it. Stations without a logo show their initials.
+- The big Radio card shows the song on air when the station says what it is.

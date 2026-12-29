@@ -1,5 +1,9 @@
 package app.homeplay.ui
 
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -107,7 +111,8 @@ fun RadioHome() {
     var results by remember { mutableStateOf<List<Station>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val playing = rememberSnap()?.mediaId
+    val now = rememberSnap()
+    val playing = now?.mediaId
 
     LaunchedEffect(query) {
         if (query.isBlank()) { results = null; return@LaunchedEffect }
@@ -153,7 +158,8 @@ IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.Ba
                     art = hero.logo.ifEmpty { null },
                     label = if (current != null) "ON AIR NOW" else "YOUR STATION",
                     title = hero.name,
-                    subtitle = listOf(hero.tags.split(",").firstOrNull().orEmpty().trim(), hero.country).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Live radio" },
+                    // The song on air, when the station says what it is.
+                    subtitle = now?.title?.takeIf { current != null && now.isRadio && it != hero.name } ?: listOf(hero.tags.split(",").firstOrNull().orEmpty().trim(), hero.country).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Live radio" },
                     playLabel = if (current != null) "Playing" else "Listen live",
                     onOpen = { Playback.playStation(hero) },
                     onPlay = { if (current == null) Playback.playStation(hero) },
@@ -172,7 +178,7 @@ IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.Ba
         } else {
             item {
                 Text(
-                    "Tap the star next to a station to keep it here. Search above for any station, or tap + to paste a stream link.",
+                    "Tap the star on a station to keep it here. Search above for any station, or tap + to paste a stream link.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -181,8 +187,16 @@ IconButton(onClick = { nav.push(Screen.Stats("radio")) }) { Icon(Icons.Filled.Ba
         }
         item { ShelfHeader("Popular Near You") }
         item {
-            Loader("radio-popular", load = { Radio.popular() }) { list ->
-                Column { list.forEach { s -> StationRow(s, playing == "radio:${s.id}") } }
+            val cols = gridColumns()
+            Loader("radio-popular", skeleton = Skeleton.GRID, load = { Radio.popular() }) { list ->
+                Column {
+                    list.chunked(cols).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            row.forEach { st -> StationTile(st, playing == "radio:${st.id}", Modifier.weight(1f)) }
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -242,37 +256,57 @@ internal fun SheetField(value: String, onChange: (String) -> Unit, label: String
     )
 }
 
-/** A station as a big rounded tile: logo on a glow of its own colours, live badge while playing. */
+/** A station as a big rounded tile: logo on a wash of its own colours, live badge while playing, star to keep it. */
 @Composable
-private fun StationTile(s: Station, playing: Boolean) {
+internal fun StationTile(s: Station, playing: Boolean, modifier: Modifier = Modifier.width(168.dp)) {
     val logo = s.logo.ifEmpty { null }
-    val tint = rememberArtColor(logo) ?: colourFor(s.name)
+    val palette = rememberArtPalette(logo)
+    val base = colourFor(s.name)
+    val top = palette?.getOrNull(0) ?: base
+    val bottom = palette?.getOrNull(2) ?: base.copy(alpha = 0.55f)
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(Modifier.width(132.dp)) {
+    val round = RoundedCornerShape(28.dp)
+    Column(modifier.easeIn()) {
         Box(
-            Modifier.size(132.dp).pressScale(source, 0.94f)
-                .shadow(if (playing) 18.dp else 6.dp, RoundedCornerShape(26.dp), ambientColor = tint, spotColor = tint)
-                .clip(RoundedCornerShape(26.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = 0.9f), tint.copy(alpha = 0.45f))))
+            Modifier.fillMaxWidth().aspectRatio(1f).pressScale(source, 0.95f)
+                .shadow(if (playing) 18.dp else 6.dp, round, ambientColor = top, spotColor = top)
+                .clip(round)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(top.copy(alpha = 0.95f), bottom.copy(alpha = 0.7f))))
+                .then(if (playing) Modifier.border(2.dp, Lime, round) else Modifier)
                 .clickable(interactionSource = source, indication = null) { Playback.playStation(s) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Radio, null, tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f), modifier = Modifier.size(40.dp))
-            if (logo != null) Cover(logo, Modifier.size(84.dp), corner = 18.dp, elevation = 8.dp)
+            // No logo, or one that won't load: the station's initials instead.
+            Text(
+                s.name.split(" ").mapNotNull { it.firstOrNull { c -> c.isLetterOrDigit() }?.uppercase() }.take(2).joinToString(""),
+                style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em),
+                color = Color.White.copy(alpha = 0.9f),
+            )
+            if (logo != null) coil.compose.AsyncImage(
+                model = logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(0.62f).shadow(14.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)),
+            )
             if (playing) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp), color = Lime, contentColor = Ink,
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
-                ) { Text("LIVE", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) }
+                Surface(shape = RoundedCornerShape(8.dp), color = Lime, contentColor = Ink, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                    Text("LIVE", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
+            val fav = Radio.isFavourite(s)
+            Box(
+                Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(onClickLabel = if (fav) "Remove from your stations" else "Add to your stations") { Radio.toggleFavourite(s) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, if (fav) "One of your stations" else "Not one of your stations", tint = Color.White.copy(alpha = if (fav) 1f else 0.8f), modifier = Modifier.size(22.dp))
             }
         }
         Text(
             s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 9.dp),
         )
-        val sub = s.tags.split(",").firstOrNull().orEmpty().trim().ifEmpty { s.country }
-        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val sub = s.tags.split(",").firstOrNull().orEmpty().trim().replaceFirstChar { it.uppercase() }.ifEmpty { s.country }
+        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -322,11 +322,11 @@ abstract class ScreenshotTest(private val shard: Int) {
 
     @Test fun radioHome() {
         LoadCache.put("radio-popular", listOf(
-            app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "", "rock, classic rock", "GB", false),
-            app.homeplay.data.Station("r2", "Absolute Radio", "http://x/2", "", "pop, rock", "GB", false),
+            app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "http://127.0.0.1:9/logo1", "rock, classic rock", "GB", false),
+            app.homeplay.data.Station("r2", "Absolute Radio", "http://x/2", "http://127.0.0.1:9/logo2", "pop, rock", "GB", false),
             app.homeplay.data.Station("r3", "BBC Radio 2", "http://x/3", "", "adult contemporary", "GB", true),
         ))
-        app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "", "rock, classic rock", "GB", false))
+        app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "http://127.0.0.1:9/logo1", "rock, classic rock", "GB", false))
         app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r4", "Absolute 80s", "http://x/4", "", "80s, pop", "GB", false))
         app.homeplay.data.Radio.toggleFavourite(app.homeplay.data.Station("r5", "Kerrang!", "http://x/5", "", "rock", "GB", false))
         shot("10_radio") { app.homeplay.ui.RadioHome() }
@@ -795,7 +795,7 @@ abstract class ScreenshotTest(private val shard: Int) {
         val d = app.homeplay.ui.HomeData(
             book = book, books = listOf(book, book2), episodes = eps, podcastLibrary = "lp",
             mixes = listOf(mix, mix.copy(id = "m2", title = "Daily Mix 2", coverArt = "c2")), rediscover = albums,
-            station = app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "", "rock", "GB", false),
+            station = app.homeplay.data.Station("r1", "Planet Rock", "http://x/1", "http://127.0.0.1:9/logo1", "rock", "GB", false),
             order = app.homeplay.data.HomeOrder.compute(plays),
             goal = app.homeplay.data.Goal.week(plays + plays.map { it.copy(started = System.currentTimeMillis() - 60_000, seconds = 1080.0) }, 30),
             weekSeconds = 6 * 3600.0 + 1200,
@@ -855,6 +855,25 @@ abstract class ScreenshotTest(private val shard: Int) {
         }
     }
     @Test fun skeletonsRows() = shot("skeletons_rows") { app.homeplay.ui.ScreenScaffold("New Episodes") { item { app.homeplay.ui.SkeletonPage(app.homeplay.ui.Skeleton.ROWS) } } }
+
+    // A phone held sideways, and a tablet.
+    @Test @Config(qualifiers = "w860dp-h392dp-land-night-xhdpi") fun side_music() { prefix = "side_"; nowPlayingMusic() }
+    @Test @Config(qualifiers = "w860dp-h392dp-land-night-xhdpi") fun side_book() { prefix = "side_"; nowPlayingBook() }
+    @Test @Config(qualifiers = "w860dp-h392dp-land-night-xhdpi") fun side_podcast() { prefix = "side_"; nowPlayingPodcast() }
+    @Test @Config(qualifiers = "w860dp-h392dp-land-night-xhdpi") fun side_radio() { prefix = "side_"; nowPlayingRadio() }
+    @Test @Config(qualifiers = "w860dp-h392dp-land-night-xhdpi") fun side_album() { prefix = "side_"; albumPage() }
+    @Test @Config(qualifiers = "w860dp-h392dp-land-night-xhdpi") fun side_stats() { prefix = "side_"; statsAll() }
+    private fun wholeApp(name: String, tab: Int) {
+        Prefs.startOnHome = false; Prefs.lastTab = tab
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItem(app.homeplay.playback.Items.build("nd:s1", android.net.Uri.parse("http://127.0.0.1:9/s1"), "Get Lucky", "Daft Punk", "RAM", "http://127.0.0.1:9/cover/c1", androidx.core.os.bundleOf("kind" to "music")))
+        shot(name) { App(player) }
+    }
+    @Test @Config(qualifiers = "w860dp-h392dp-land-night-xhdpi") fun side_app() = wholeApp("side_app", 1)
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-night-hdpi") fun tablet_app() = wholeApp("tablet_app", 1)
+    @Test @Config(qualifiers = "w800dp-h1200dp-night-hdpi") fun tablet_player() { prefix = "tablet_"; nowPlayingMusic() }
+    @Test @Config(qualifiers = "w400dp-h1300dp-night-xhdpi") fun radioTall() { prefix = "tall_"; radioHome() }
+    @Test @Config(qualifiers = "w400dp-h1300dp-notnight-xhdpi") fun light_radioTall() { prefix = "light_tall_"; radioHome() }
 }
 
 class ScreenshotTestA : ScreenshotTest(0)

@@ -1,5 +1,6 @@
 package app.homeplay.ui
 
+import androidx.compose.foundation.layout.widthIn
 import android.widget.Toast
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -603,7 +604,7 @@ private fun CollectionHeader(cover: String?, title: String, subtitle: String, me
 private fun SongListBody(songs: List<Song>, numbered: Boolean, pinKey: String? = null, albumArtist: String? = null, footer: Boolean = true) {
     val current = rememberSnap()?.mediaId
     Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp).widthIn(max = 460.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton("Play", onClick = { Playback.playSongs(songs, 0) }, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.weight(1f), enabled = songs.isNotEmpty())
             PillButton("Shuffle", onClick = { Playback.playSongs(songs, songs.indices.random(), shuffle = true) }, icon = Icons.Filled.Shuffle, modifier = Modifier.weight(1f), enabled = songs.isNotEmpty())
         }

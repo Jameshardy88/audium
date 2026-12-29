@@ -1,5 +1,15 @@
 package app.homeplay
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Home
 import android.Manifest
 import android.content.pm.PackageManager
@@ -176,7 +186,22 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
         Triple("Radio", Icons.Filled.Radio, 4),
     )
 
-    Box(Modifier.fillMaxSize()) {
+    val wide = app.homeplay.ui.isWide()
+    val pickTab: (Int) -> Unit = { i ->
+        if (tab == i) {
+            while (stacks[i].size > 1) stacks[i].removeAt(stacks[i].lastIndex)
+        } else {
+            tab = i
+            Prefs.lastTab = i
+        }
+    }
+    val tabSpecs = tabs.map { (label, icon, _) -> app.homeplay.ui.TabSpec(label, icon) }
+
+    // Held sideways, the camera cut-out and any side buttons sit beside the page rather than above it.
+    val sides = WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxSize().windowInsetsPadding(sides)) {
+        if (wide) app.homeplay.ui.SideTabs(tabSpecs, tab, pickTab)
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             containerColor = MaterialTheme.colorScheme.background,
@@ -185,17 +210,8 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
                     app.homeplay.ui.ServerBanner(onOpenSettings = { stack.add(Screen.SettingsPage("servers")) })
                     app.homeplay.ui.UpdateBanner()
                     MiniPlayer(onOpen = { coverFlies = Travel.book(Travel.MINI, Travel.FULL); nowPlaying = true }, player = player)
-                    app.homeplay.ui.GlassTabBar(
-                        tabs.map { (label, icon, _) -> app.homeplay.ui.TabSpec(label, icon) },
-                        selected = tab,
-                    ) { i ->
-                        if (tab == i) {
-                            while (stacks[i].size > 1) stacks[i].removeAt(stacks[i].lastIndex)
-                        } else {
-                            tab = i
-                            Prefs.lastTab = i
-                        }
-                    }
+                    if (wide) Spacer(Modifier.navigationBarsPadding())
+                    else app.homeplay.ui.GlassTabBar(tabSpecs, selected = tab, onSelect = pickTab)
                 }
             },
         ) { padding ->
@@ -224,6 +240,7 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
                     }
                 }
             }
+        }
         }
 
         AnimatedVisibility(
