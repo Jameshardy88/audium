@@ -1,5 +1,12 @@
 package app.homeplay.ui
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.border
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
@@ -77,7 +84,7 @@ fun YearInReviewScreen(preview: Stats.Data? = null, year: Int = YearReview.defau
                     repeat(cards.size) { i ->
                         Box(
                             Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp))
-                                .background(if (i <= pager.currentPage) Color.White else Color.White.copy(alpha = 0.25f))
+                                .background(if (i <= pager.currentPage) Lime else Color.White.copy(alpha = 0.18f))
                         )
                     }
                 }
@@ -102,15 +109,17 @@ fun YearInReviewScreen(preview: Stats.Data? = null, year: Int = YearReview.defau
                 }
                 HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), pageSpacing = 12.dp) { page ->
                     val card = cards[page]
-                    val m = Modifier.fillMaxWidth().aspectRatio(9f / 15f).clip(RoundedCornerShape(24.dp))
+                    val m = Modifier.fillMaxWidth().aspectRatio(9f / 15f).clip(RoundedCornerShape(32.dp))
                         .background(Brush.linearGradient(card.colors))
+                        .border(1.dp, Brush.verticalGradient(listOf(Lime.copy(alpha = 0.35f), Color.White.copy(alpha = 0.04f))), RoundedCornerShape(32.dp))
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Box(
                             if (shareable && page == pager.currentPage) m.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) } else m,
                         ) {
+                            ReviewGlow(page)
                             Box(Modifier.fillMaxSize().padding(28.dp)) {
                                 card.content()
-                                Text("Audium", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.BottomStart))
+                                Text("AUDIUM", color = Lime, style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.2.em, fontWeight = FontWeight.Black), modifier = Modifier.align(Alignment.BottomStart))
                             }
                         }
                     }
@@ -130,7 +139,33 @@ private fun hrs(seconds: Double): String {
 private fun Kicker(text: String) = Text(text.uppercase(), color = Lime, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
 
 @Composable
-private fun Big(text: String, size: Int = 64) = Text(text, color = Color.White, fontSize = size.sp, lineHeight = (size * 1.05).sp, fontWeight = FontWeight.Black)
+private fun Big(text: String, size: Int = 64) {
+    // Whole numbers count up from zero when the card appears.
+    val target = text.toIntOrNull()
+    val shown = if (target != null && target > 0) {
+        val n = remember(text) { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(text) { n.animateTo(target.toFloat(), androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        n.value.roundToInt().toString()
+    } else text
+    Text(shown, color = Lime, fontSize = size.sp, lineHeight = (size * 1.05).sp, fontWeight = FontWeight.Black, letterSpacing = (-0.04).em)
+}
+
+/** Soft lime light drifting across each card, placed differently on every card. */
+@Composable
+private fun BoxScope.ReviewGlow(page: Int) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "reviewGlow")
+    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(18_000, easing = androidx.compose.animation.core.LinearEasing)), label = "p")
+    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+        val spots = listOf(androidx.compose.ui.geometry.Offset(0.85f, 0.12f), androidx.compose.ui.geometry.Offset(0.1f, 0.85f), androidx.compose.ui.geometry.Offset(0.2f, 0.2f), androidx.compose.ui.geometry.Offset(0.9f, 0.8f))
+        val a = spots[page % spots.size]
+        val b = spots[(page + 2) % spots.size]
+        val r = size.maxDimension * 0.75f
+        val ca = androidx.compose.ui.geometry.Offset(size.width * (a.x + 0.06f * kotlin.math.cos(phase)), size.height * (a.y + 0.04f * kotlin.math.sin(phase)))
+        val cb = androidx.compose.ui.geometry.Offset(size.width * (b.x - 0.05f * kotlin.math.sin(phase)), size.height * (b.y + 0.05f * kotlin.math.cos(phase)))
+        drawCircle(Brush.radialGradient(listOf(Lime.copy(alpha = 0.28f), Color.Transparent), ca, r), r, ca)
+        drawCircle(Brush.radialGradient(listOf(Lime.copy(alpha = 0.10f), Color.Transparent), cb, r * 0.8f), r * 0.8f, cb)
+    }
+}
 
 @Composable
 private fun Body(text: String) = Text(text, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.titleMedium)
@@ -141,7 +176,7 @@ private fun Art(url: String?) {
 }
 
 private val grad = listOf(
-    listOf(Color(0xFF4A600C), Ink),
+    listOf(Color(0xFF2E3D07), Ink),
     listOf(Color(0xFF2A2B31), Ink),
     listOf(Color(0xFF34470B), Color(0xFF14160F)),
     listOf(Color(0xFF1E1F24), Ink),

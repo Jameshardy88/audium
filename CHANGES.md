@@ -1,6 +1,3 @@
-- New look, part 5: lists and Settings.
-- Songs: the one playing gets a soft lime highlight with little bouncing bars, and titles are bolder.
-- Artists and Authors: bigger round photos, with lime initials when there's no photo.
-- Genres: dark tiles with a gentle lime glow and the album count in lime.
-- Browse rows and search boxes: rounder, with lime icons on dark tiles.
-- Settings: rounder cards with a fine edge, lime section headings and larger icons.
+- New look, part 6: Stats and Year in Review.
+- Stats: a glowing headline card where your total counts up, chart bars that grow in, bolder stat tiles, lime rank numbers for your top 3, achievements that light up when earned, and only your best day lit in the weekday chart.
+- Year in Review: cards with a drifting lime glow, big numbers in lime that count up as each card appears, lime story dashes and an AUDIUM mark on shared cards.

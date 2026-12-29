@@ -1,5 +1,8 @@
 package app.homeplay.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -116,15 +119,16 @@ fun StatsScreen(start: String, preview: Stats.Data? = null) {
 @Composable
 private fun Card(content: @Composable () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-    ) { Column(Modifier.padding(16.dp)) { content() } }
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    ) { Column(Modifier.padding(18.dp)) { content() } }
 }
 
 @Composable
 private fun CardTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+    Text(text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 10.dp))
 }
 
 @Composable
@@ -132,8 +136,18 @@ private fun StatsBody(v: Stats.View, data: Stats.Data) {
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         // ---------- Headline
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text(fmtListen(v.total), style = MaterialTheme.typography.displaySmall)
+        val lime = MaterialTheme.colorScheme.primary
+        val counted = remember(v) { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(v) { counted.animateTo(v.total.toFloat(), tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(lime.copy(alpha = 0.12f), Color.Transparent), center = Offset(900f, 0f), radius = 800f))
+                .padding(22.dp),
+        ) {
+            Text("LISTENED", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.12.em, fontWeight = FontWeight.SemiBold), color = lime)
+            Text(fmtListen(counted.value.toDouble()), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em), maxLines = 1)
             Text(
                 when (v.range) {
                     Range.WEEK -> "listened in the last 7 days"
@@ -146,12 +160,19 @@ private fun StatsBody(v: Stats.View, data: Stats.Data) {
             )
             v.change?.let { c ->
                 val pct = (kotlin.math.abs(c) * 100).roundToInt()
-                Text(
-                    (if (c >= 0) "▲ $pct% more" else "▼ $pct% less") + " than the ${if (v.range == Range.WEEK) "7 days before" else "last ${v.range.noun}"}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = if (c >= 0) lime else MaterialTheme.colorScheme.onSurfaceVariant,
+                    border = if (c >= 0) androidx.compose.foundation.BorderStroke(1.dp, lime.copy(alpha = 0.5f)) else null,
+                    modifier = Modifier.padding(top = 12.dp),
+                ) {
+                    Text(
+                        (if (c >= 0) "▲ $pct% more" else "▼ $pct% less") + " than the ${if (v.range == Range.WEEK) "7 days before" else "last ${v.range.noun}"}",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
@@ -351,10 +372,16 @@ private fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
 
 @Composable
 private fun Tile(label: String, value: String, modifier: Modifier) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.padding(6.dp)) {
-        Column(Modifier.padding(14.dp)) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = modifier.padding(5.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Text(value, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -369,14 +396,25 @@ private fun RecordRow(label: String, value: String) {
 
 @Composable
 private fun AchievementTile(a: Stats.Achievement, modifier: Modifier) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.padding(6.dp)) {
+    val lime = MaterialTheme.colorScheme.primary
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (a.earned) lime.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (a.earned) lime.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = modifier.padding(5.dp),
+    ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (a.earned) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
-                null,
-                tint = if (a.earned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(30.dp),
-            )
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(if (a.earned) lime else MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (a.earned) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
+                    null,
+                    tint = if (a.earned) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(a.title, style = MaterialTheme.typography.titleSmall, color = if (a.earned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -405,14 +443,19 @@ private fun TopList(
     ranks.forEachIndexed { i, r ->
         val barColor = colorFor?.invoke(r) ?: color ?: MaterialTheme.colorScheme.primary
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${i + 1}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+            Text(
+                "${i + 1}",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (i < 3) FontWeight.ExtraBold else FontWeight.Medium),
+                color = if (i < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(26.dp),
+            )
             if (r.art != null) {
-                Cover(r.art, Modifier.size(42.dp), corner = 6.dp)
+                Cover(r.art, Modifier.size(46.dp), corner = 10.dp)
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(r.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(
                         if (countLabel != null) "${r.count} $countLabel" else fmtListen(r.seconds),
                         style = MaterialTheme.typography.bodyMedium,
@@ -424,7 +467,7 @@ private fun TopList(
                     Text(r.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val frac = ((if (countLabel != null) r.count.toDouble() else r.seconds) / max).toFloat().coerceIn(0.02f, 1f)
-                Box(Modifier.padding(top = 5.dp).fillMaxWidth(frac).height(4.dp).clip(RoundedCornerShape(2.dp)).background(barColor))
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(3.dp)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(barColor.copy(alpha = 0.55f), barColor))))
             }
         }
     }
@@ -481,6 +524,8 @@ private fun ListeningBars(v: Stats.View) {
     }
 
     // Readout: the tapped bar, or the total
+    val grow = remember(v) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(v) { grow.animateTo(1f, tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     val s = selected?.let { buckets.getOrNull(it) }
     Text(
         if (s != null) "${s.longLabel}: ${fmtListen(s.total)}" else "Tap a bar for details",
@@ -524,7 +569,7 @@ private fun ListeningBars(v: Stats.View) {
                     val segs = kinds.mapNotNull { k -> b.values[k]?.takeIf { it > 0 }?.let { k to it } }
                     val dim = selected != null && selected != i
                     segs.forEachIndexed { n, (k, secs) ->
-                        val segH = (secs / top * h).toFloat()
+                        val segH = (secs / top * h).toFloat() * grow.value
                         val isTop = n == segs.lastIndex
                         val drawH = (segH - if (n > 0) gap else 0f).coerceAtLeast(1f)
                         val bottom = y - if (n > 0) gap else 0f
@@ -591,7 +636,7 @@ private fun SimpleBars(values: List<Pair<String, Double>>, color: Color) {
                 val x = i * slot + (slot - barW) / 2
                 drawPath(Path().apply {
                     addRoundRect(RoundRect(x, size.height - bh, x + barW, size.height, topLeftCornerRadius = r, topRightCornerRadius = r))
-                }, color)
+                }, if (values[i].first == best) color else color.copy(alpha = 0.35f))
             }
         }
         drawLine(axis, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
