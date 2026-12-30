@@ -127,6 +127,8 @@ fun bookMenu(b: AbsItem): QuickMenu.Sheet {
             },
             if (started || finished) null
             else QuickMenu.Action(if (wanted) "Take off Want to Read" else "Want to Read", if (wanted) Icons.Filled.BookmarkRemove else Icons.Filled.BookmarkAdd) { WantToRead.toggle(b); null },
+            if (b.libraryId.isEmpty()) null
+            else QuickMenu.Action("Add to a collection", Icons.AutoMirrored.Filled.PlaylistAdd) { CollectionPicker.book = b; null },
             QuickMenu.Action(if (finished) "Mark as not finished" else "Mark as finished", if (finished) Icons.Filled.Replay else Icons.Filled.TaskAlt) { ctx ->
                 Abs.setFinished(b.id, null, b.duration, !finished)
                 if (!finished && Prefs.autoDeleteBooks) Downloads.deleteItem(ctx, b.id)
@@ -160,6 +162,7 @@ fun episodeMenu(r: AbsEpisodeRef, nav: Nav): QuickMenu.Sheet {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickMenuHost() {
+    CollectionPickerHost()
     val sheet = QuickMenu.showing ?: return
     val scope = rememberCoroutineScope()
     ModalBottomSheet(

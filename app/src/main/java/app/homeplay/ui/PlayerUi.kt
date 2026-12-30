@@ -142,6 +142,7 @@ data class Snap(
     val starred: Boolean = false,
     val album: String = "",
     val songSeconds: Int = 0,
+    val episodeId: String? = null,
 ) {
     val isMusic get() = kind == "music"
     val isRadio get() = kind == "radio"
@@ -180,6 +181,7 @@ private fun snap(p: Player): Snap? {
         starred = ex?.getBoolean(Items.STARRED) ?: false,
         album = md.albumTitle?.toString() ?: "",
         songSeconds = ex?.getInt(Items.DURATION) ?: 0,
+        episodeId = ex?.getString(Items.EPISODE),
     )
 }
 
@@ -524,7 +526,8 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                     BigIcon(Icons.Filled.Forward30, "Forward 30 seconds", 38) { c.seekForward() }
                 }
             }
-            if (s.kind == "podcast") SkipAdButton(c)
+            if (s.kind == "podcast") SkipAdButton(c, s)
+            else if (s.kind == "book") Box(Modifier.fillMaxWidth().padding(top = if (sideways) 4.dp else 14.dp).height(38.dp), contentAlignment = Alignment.Center) { UndoJump(c, s) }
             Spacer(Modifier.weight(0.3f))
 
             // Bottom row of extras
@@ -558,6 +561,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                         val marked = Abs.bookmarks.any { it.itemId == s.itemId }
                         SmallToggle(if (marked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, "Bookmarks", false) { sheet = "bookmarks" }
                     }
+                    SmallToggle(Icons.Filled.History, "Where you've been", false) { sheet = "places" }
                     if (chapters.isNotEmpty()) SmallToggle(Icons.AutoMirrored.Filled.FormatListBulleted, "Chapters", false) { sheet = "chapters" }
                     else if (s.kind != "podcast") Spacer(Modifier.size(48.dp))
                     if (s.kind == "podcast") SmallToggle(Icons.AutoMirrored.Filled.QueueMusic, "Up next", app.homeplay.data.UpNext.entries().isNotEmpty()) { sheet = "upnext" }
@@ -567,7 +571,13 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 val left by produceState(0L, Playback.sleepAt) {
                     while (true) { value = (Playback.sleepAt - System.currentTimeMillis()).coerceAtLeast(0); delay(1000) }
                 }
-                Text("Sleep in ${fmt(left / 1000.0)}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 8.dp))
+                val stops = app.homeplay.playback.SleepTimer.chaptersLeft
+                Text(
+                    when (stops) {
+                        0 -> "Sleep in ${fmt(left / 1000.0)}"
+                        1 -> "Stops at the end of this chapter, in ${fmt(left / 1000.0)}"
+                        else -> "Stops in $stops chapters, in ${fmt(left / 1000.0)}"
+                    }, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 8.dp))
             }
         }
 
@@ -633,23 +643,25 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 }
                 "sleep" -> {
                     val options = mutableListOf("Off", "15 min", "30 min", "45 min", "1 hour")
-                    if (chapter != null) options += "Chapter end"
+                    // Only as many as the book has left.
+                    val ends = if (chapter == null) 0 else minOf(3, chapters.size - chapterIndex)
+                    for (n in 1..ends) options += if (n == 1) "Chapter end" else "$n chapters"
+                    val stops = app.homeplay.playback.SleepTimer.chaptersLeft
                     val tickNow = rememberTicker()
                     val left = remember(tickNow, Playback.sleepAt) { if (Playback.sleepAt > 0) ((Playback.sleepAt - System.currentTimeMillis()) / 1000.0).coerceAtLeast(0.0) else 0.0 }
                     ChoiceGrid(
                         "Sleep timer",
                         if (Playback.sleepAt > 0) fmt(left) else "Off",
-                        if (Playback.sleepAt > 0) "until it fades out. Shake the phone to add 10 minutes." else "Fades out gently at the end.",
+                        if (Playback.sleepAt > 0) if (stops > 0) "until the end of ${if (stops == 1) "this chapter" else "$stops chapters"}. Shake the phone to add another." else "until it fades out. Shake the phone to add 10 minutes." else "Fades out gently at the end.",
                         options,
                         if (Playback.sleepAt > 0) -1 else 0,
                     ) { i ->
-                        val minutes = when (i) {
-                            0 -> 0.0; 1 -> 15.0; 2 -> 30.0; 3 -> 45.0; 4 -> 60.0
-                            else -> chapter?.let { (it.end - s.bookPosition) / s.speed / 60.0 } ?: 0.0
-                        }
-                        Playback.setSleepTimer(minutes); sheet = null
+                        if (i >= 5) s.itemId?.let { app.homeplay.playback.SleepTimer.startChapters(it, chapters, i - 4) }
+                        else Playback.setSleepTimer(listOf(0.0, 15.0, 30.0, 45.0, 60.0)[i])
+                        sheet = null
                     }
                 }
+                "places" -> PlacesSheet(s, chapters) { sheet = null }
                 "chapters" -> {
                     val speedNote = if (kotlin.math.abs(s.speed - 1f) > 0.01f) " at ${speedLabel(s.speed)}" else ""
                     SheetTitle(
@@ -803,7 +815,7 @@ internal fun ChoiceGrid(title: String, big: String, note: String?, options: List
         Text(big, style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em), color = lime)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
-        val perRow = if (options.size > 6) 5 else 3
+        val perRow = if (options.size > 8) 5 else 3
         options.chunked(perRow).forEachIndexed { r, row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEachIndexed { j, label ->
@@ -871,7 +883,7 @@ private fun SmallToggle(icon: ImageVector, label: String, active: Boolean, onCli
  * you've skipped, with Undo in case you went past the end of the advert.
  */
 @Composable
-private fun SkipAdButton(c: Player) {
+private fun SkipAdButton(c: Player, s: Snap) {
     var startedAt by remember { mutableStateOf(-1L) }
     var skipped by remember { mutableStateOf(0L) }
     var lastTap by remember { mutableStateOf(0L) }
@@ -895,7 +907,28 @@ private fun SkipAdButton(c: Player) {
                 if (startedAt >= 0) c.seekTo(startedAt)
                 startedAt = -1L; skipped = 0L
             }
+        } else {
+            Spacer(Modifier.width(10.dp))
+            UndoJump(c, s)
         }
+    }
+}
+
+/** For a little while after any jump: one tap back to where you were. */
+@Composable
+private fun UndoJump(c: Player, s: Snap) {
+    val key = Abs.progressKey(s.itemId ?: return, s.episodeId)
+    val jump = app.homeplay.playback.JumpLog.last?.takeIf { it.key == key }
+    // Kept while it fades away, so the words don't vanish first.
+    var shown by remember { mutableStateOf(jump) }
+    if (jump != null) shown = jump
+    LaunchedEffect(jump) {
+        if (jump == null) return@LaunchedEffect
+        delay((20_000 - (System.currentTimeMillis() - jump.at)).coerceAtLeast(0))
+        app.homeplay.playback.JumpLog.clear()
+    }
+    androidx.compose.animation.AnimatedVisibility(jump != null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        shown?.let { j -> TextPill("Back to ${fmt(j.from)}") { Playback.undoJump(c, j) } }
     }
 }
 
@@ -936,6 +969,67 @@ private fun Scrubber(value: Float, active: Boolean, onChange: (Float) -> Unit, o
     }
 }
 
+
+// ---------------------------------------------------------------- where you've been
+
+/** Day by day: each stretch you listened to and each big jump, with both ends to tap. */
+@Composable
+internal fun PlacesSheet(s: Snap, chapters: List<AbsChapter>, onDone: () -> Unit) {
+    val key = Abs.progressKey(s.itemId ?: return, s.episodeId)
+    val entries = remember(key, app.homeplay.data.PlaceHistory.version) { app.homeplay.data.PlaceHistory.of(key) }
+    SheetTitle("Where You've Been", "Lost your place? Tap a time to go back to it.")
+    if (entries.isEmpty()) {
+        Text(
+            "Nothing here yet. As you listen, Audium notes each stretch and any big jumps on this phone.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+        )
+        return
+    }
+    val clock = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK) }
+    val lime = MaterialTheme.colorScheme.primary
+    fun chapterAt(p: Double) = chapters.indexOfLast { it.start <= p + 0.01 }.takeIf { it >= 0 }?.let { chapters[it].title.ifEmpty { "Chapter ${it + 1}" } }
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+        items(entries.size) { i ->
+            val e = entries[i]
+            val day = dayLabel(e.startedAt)
+            if (i == 0 || dayLabel(entries[i - 1].startedAt) != day) Text(
+                day, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = lime,
+                modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 4.dp),
+            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text(
+                    when {
+                        e.jump -> "Jumped ${if (e.to > e.from) "ahead" else "back"} at ${clock.format(e.startedAt)}"
+                        clock.format(e.startedAt) == clock.format(e.endedAt) -> "Listened at ${clock.format(e.startedAt)}"
+                        else -> "Listened ${clock.format(e.startedAt)} to ${clock.format(e.endedAt)}"
+                    },
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                )
+                val where = chapterAt(e.from)
+                val until = chapterAt(e.to)
+                val note = listOfNotNull(if (where == until) where else "$where to $until", "sleep timer stopped it".takeIf { e.asleep }).joinToString(" · ")
+                if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Chip(fmt(e.from)) { Playback.seekBook(e.from); onDone() }
+                    Text("to", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Chip(fmt(e.to)) { Playback.seekBook(e.to); onDone() }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+private fun dayLabel(at: Long): String {
+    val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val today = java.time.LocalDate.now()
+    return when (day) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.UK))
+    }
+}
 
 // ---------------------------------------------------------------- bookmarks
 

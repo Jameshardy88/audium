@@ -1,4 +1,7 @@
-- Sideways and tablets: turn your phone and the player puts the cover on one side and the controls on the other. The tabs move to the left, and album, book and show pages put the cover beside the details.
-- Turning the phone no longer sends you back to the start of a tab or closes the player.
-- Radio: stations are now big colourful tiles in the colours of their own logo, each with a star to keep it. Stations without a logo show their initials.
-- The big Radio card shows the song on air when the station says what it is.
+- Sleep timer: "Chapter end" now follows the book itself, so changing speed, pausing or skipping no longer makes it stop in the wrong place. You can also choose 2 or 3 chapters.
+- Undo: after any jump in a book or podcast, a "Back to" button takes you to where you were.
+- Where You've Been: the clock button in the player lists what you listened to, day by day. Tap a time to go back to it.
+- Home screen widget: what's on, with play, back and forward. Resize it for different layouts.
+- Android Auto: browse your books by series, author, collection and more, plus your podcasts.
+- Collections: see and edit your Audiobookshelf collections and playlists. Press and hold a book to add it to one.
+- Series pages can now find books you don't have and ones that are coming soon.

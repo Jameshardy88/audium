@@ -50,6 +50,22 @@
             </intent-filter>
         </receiver>
 
+        <!-- The home screen widget and its buttons. -->
+        <receiver
+            android:name=".playback.PlayerWidget"
+            android:exported="false"
+            android:label="Audium player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+        <receiver
+            android:name=".playback.WidgetButtons"
+            android:exported="false" />
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"

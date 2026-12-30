@@ -154,14 +154,21 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
 
+            override fun onEvents(p: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAYBACK_STATE_CHANGED))
+                    updateWidget()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) {
+                    endStretch()
                     logTick()
                     logPausedAt = System.currentTimeMillis()
                     saveProgress(finished = false)
                     pausedAt = System.currentTimeMillis()
                     syncSessionsSoon()
                 } else {
+                    startStretch()
                     maybeStartBedtimeTimer()
                     startFadeTicker()
                     logResume()
@@ -193,6 +200,17 @@ class PlaybackService : MediaLibraryService() {
                 // Stations send "Artist - Title" as the stream title.
                 val text = mediaMetadata.title?.toString().orEmpty()
                 RadioHistory.add(id, ex.getString(Items.STATION).orEmpty(), text)
+            }
+
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                val from = placeOf(oldPosition) ?: return
+                val to = placeOf(newPosition)
+                if (to?.first != from.first) { endStretch(from.second); return }
+                if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+                val now = System.currentTimeMillis()
+                endStretch(from.second)
+                JumpLog.add(to.first, from.second, to.second, now)?.let { app.homeplay.data.PlaceHistory.jumped(it.key, it.from, it.to, now) }
+                if (player.isPlaying) startStretch(to.first, to.second)
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = applySmartShuffle(force = true)
@@ -245,8 +263,12 @@ class PlaybackService : MediaLibraryService() {
 
         SleepTimer.init(this)
         SleepTimer.onFade = { applyAudioOptions() }
-        SleepTimer.onEnd = { player.pause() }
+        SleepTimer.onEnd = { stoppedBySleep = true; player.pause() }
+        SleepTimer.place = {
+            player.currentMediaItem?.let { SleepTimer.Place(it.mediaMetadata.extras?.getString(Items.ITEM), position(it), player.playbackParameters.speed, player.isPlaying) }
+        }
 
+        WidgetButtons.live = { session?.player }
         watchAudioDevices()
         watchNetwork()
 
@@ -257,7 +279,10 @@ class PlaybackService : MediaLibraryService() {
                 if (player.isPlaying) {
                     logTick()
                     checkScrobble()
+                    // Written down every minute, so nothing is lost if Android closes Audium.
+                    if (stretchKey != null && System.currentTimeMillis() - stretchTick > 60_000) { endStretch(); startStretch() }
                     if (System.currentTimeMillis() / 5_000 % 3 == 0L) saveProgress(finished = false)
+                    if (System.currentTimeMillis() / 5_000 % 6 == 0L) updateWidget()
                 }
             }
         }
@@ -300,6 +325,10 @@ class PlaybackService : MediaLibraryService() {
         }
         am.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper()))
         deviceCallback = cb
+    }
+
+    private fun updateWidget() {
+        PlayerWidget.update(this, player, player.playWhenReady && player.playbackState != Player.STATE_ENDED)
     }
 
     // ---------- Podcast Up Next: when an episode ends, start the next one in the list
@@ -499,10 +528,53 @@ class PlaybackService : MediaLibraryService() {
             paused < 60 * 60_000 -> 15_000L
             else -> 30_000L
         }
+        JumpLog.quiet()
         player.seekTo((player.currentPosition - back).coerceAtLeast(0L))
     }
 
     // ---------- Listening log
+
+    // Stretches listened to, for finding your place again
+    private var stretchKey: String? = null
+    private var stretchFrom = 0.0
+    private var stretchAt = 0L
+    private var stoppedBySleep = false
+    private var stretchTick = 0L
+
+    /** Which book or episode, and how many seconds into the whole of it. Null for music and radio. */
+    private fun placeOf(p: Player.PositionInfo): Pair<String, Double>? {
+        val ex = p.mediaItem?.mediaMetadata?.extras ?: return null
+        val kind = ex.getString(Items.KIND)
+        if (kind != "book" && kind != "podcast") return null
+        val key = Abs.progressKey(ex.getString(Items.ITEM) ?: return null, ex.getString(Items.EPISODE))
+        return key to ex.getDouble(Items.OFFSET) + p.positionMs / 1000.0
+    }
+
+    private fun startStretch() {
+        val item = player.currentMediaItem ?: return
+        val ex = item.mediaMetadata.extras
+        val kind = ex?.getString(Items.KIND)
+        if (kind != "book" && kind != "podcast") return
+        startStretch(Abs.progressKey(ex.getString(Items.ITEM) ?: return, ex.getString(Items.EPISODE)), position(item))
+    }
+
+    private fun startStretch(key: String, at: Double) {
+        stretchKey = key; stretchFrom = at; stretchAt = System.currentTimeMillis(); stretchTick = stretchAt
+        stoppedBySleep = false
+    }
+
+    /** Notes the stretch just heard. */
+    private fun endStretch(at: Double? = null) {
+        val key = stretchKey ?: return
+        stretchKey = null
+        val now = System.currentTimeMillis()
+        val end = at ?: player.currentMediaItem?.takeIf {
+            val ex = it.mediaMetadata.extras
+            ex?.getString(Items.ITEM)?.let { id -> Abs.progressKey(id, ex.getString(Items.EPISODE)) } == key
+        }?.let(::position) ?: return
+        app.homeplay.data.PlaceHistory.played(key, stretchFrom, end, stretchAt, now, stoppedBySleep)
+        stoppedBySleep = false
+    }
 
     /** Seconds into the whole book or episode (or the song) right now. */
     private fun position(item: MediaItem): Double {
@@ -724,9 +796,14 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         if (::exo.isInitialized) {
+            endStretch()
             logTick()
             saveProgress(finished = false)
+            PlayerWidget.update(this, player, playing = false)
         }
+        WidgetButtons.live = null
+        SleepTimer.start(0.0)
+        SleepTimer.place = { null }
         deviceCallback?.let { getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(it) }
         if (::prefetcher.isInitialized) prefetcher.cancel()
         AudioFx.release()

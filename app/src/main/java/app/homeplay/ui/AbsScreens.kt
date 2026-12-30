@@ -1,5 +1,7 @@
 package app.homeplay.ui
 
+import app.homeplay.data.MissingBooks
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -317,6 +319,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
                 QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
                 QuickLink("Series", Icons.Filled.AutoStories) { nav.push(Screen.SeriesList(libraryId)) },
                 QuickLink("Authors", Icons.Filled.Person) { nav.push(Screen.AuthorList(libraryId)) },
+                QuickLink("Collections", Icons.Filled.CollectionsBookmark) { nav.push(Screen.Collections(libraryId)) },
                 QuickLink("In Progress", Icons.Filled.HourglassTop) { nav.push(Screen.BookGrid("In Progress", libraryId, Abs.filter("progress", "in-progress"), "media.metadata.title", false)) },
                 QuickLink("New", Icons.Filled.NewReleases) { nav.push(Screen.BookGrid("Recently Added", libraryId, null, "addedAt", true)) },
                 QuickLink("Finished", Icons.Filled.TaskAlt) { nav.push(Screen.BookGrid("Finished", libraryId, Abs.filter("progress", "finished"), "media.metadata.title", false)) },
@@ -454,7 +457,7 @@ internal fun CollectionBanner(title: String, covers: List<String?>, sub: String?
 }
 
 @Composable
-private fun BookGridRow(row: List<AbsItem>, cols: Int) {
+internal fun BookGridRow(row: List<AbsItem>, cols: Int) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         row.forEach { Box(Modifier.weight(1f)) { BookTile(it, width = 1000.dp) } }
         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
@@ -541,10 +544,71 @@ fun SeriesScreen(libraryId: String, series: AbsSeries) {
                     books.forEachIndexed { i, b ->
                         BookListRow(b, number = b.series.substringAfterLast('#', "").trim().ifEmpty { "${i + 1}" }, first = i == 0, last = i == books.lastIndex, isNext = b.id == next?.id)
                     }
+                    MissingFromSeries(series, books)
                     Spacer(Modifier.height(24.dp))
                 }
             }
         }
+    }
+}
+
+/** Books in the series you don't have: fetched only when asked, then remembered. */
+@Composable
+private fun MissingFromSeries(series: AbsSeries, owned: List<AbsItem>) {
+    val scope = rememberCoroutineScope()
+    val links = androidx.compose.ui.platform.LocalUriHandler.current
+    var found by remember { mutableStateOf(MissingBooks.saved(series.id)) }
+    var busy by remember { mutableStateOf(false) }
+    var trouble by remember { mutableStateOf<String?>(null) }
+    fun check() {
+        if (busy) return
+        busy = true; trouble = null
+        scope.launch {
+            runCatching { MissingBooks.check(series, owned) }.onSuccess { found = it }.onFailure { trouble = it.message?.takeIf { m -> m.startsWith("Audible") } ?: friendlyError(it.message ?: "") }
+            busy = false
+        }
+    }
+    val r = found
+    val missing = remember(r, owned) { r?.let { MissingBooks.stillMissing(it, series.name, owned) }.orEmpty() }
+    Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
+        for ((label, some) in listOf("Not in Your Library" to missing.filter { !it.notOutYet }, "Coming Soon" to missing.filter { it.notOutYet })) {
+            if (some.isEmpty()) continue
+            Text(label, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 4.dp))
+            some.forEach { b ->
+                Row(
+                    Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Open on Audible") { runCatching { links.openUri(b.link) } }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(b.number, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.width(40.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Cover(b.cover.ifEmpty { null }, Modifier.padding(vertical = 8.dp).size(68.dp).graphicsLayer { alpha = 0.6f }, corner = 12.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(b.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val date = runCatching { java.time.LocalDate.parse(b.release) }.getOrNull()
+                        val whenOut = when {
+                            date == null -> ""
+                            b.notOutYet -> "Out " + date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.UK))
+                            else -> "${date.year}"
+                        }
+                        if (whenOut.isNotEmpty()) Text(whenOut, style = MaterialTheme.typography.bodySmall, color = if (b.notOutYet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        val said = when {
+            trouble != null -> trouble!!
+            busy -> "Checking Audible…"
+            r != null && missing.isEmpty() -> "You have every numbered book in this series that Audible lists."
+            r != null -> "Tap a book to see it on Audible."
+            else -> "See if there are books in this series you don't have, or new ones on the way."
+        }
+        Text(said, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+        PillButton(
+            if (busy) "Checking…" else if (r == null) "Find missing books" else "Check again",
+            onClick = { check() }, icon = Icons.Filled.Search,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
     }
 }
 
@@ -888,6 +952,7 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
                 val wanted = WantToRead.contains(id)
                 RoundAction(if (wanted) Icons.Filled.BookmarkAdded else Icons.Filled.BookmarkAdd, if (wanted) "On your list" else "Want to Read", on = wanted) { WantToRead.toggle(d.item) }
             }
+            if (d.item.libraryId.isNotEmpty()) RoundAction(Icons.Filled.CollectionsBookmark, "Collections") { CollectionPicker.book = d.item }
         }
 
         if (d.genres.isNotEmpty() && d.item.libraryId.isNotEmpty()) {

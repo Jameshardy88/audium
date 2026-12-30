@@ -3,6 +3,7 @@ package app.homeplay
 import androidx.compose.material.icons.filled.Home
 import app.homeplay.R
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
@@ -562,7 +563,7 @@ abstract class ScreenshotTest(private val shard: Int) {
                 androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
                 app.homeplay.ui.ChoiceGrid("Playback speed", "1.25×", "Remembered for this book", listOf("0.8×", "0.9×", "1×", "1.1×", "1.2×", "1.25×", "1.3×", "1.5×", "1.75×", "2×"), 5) {}
                 androidx.compose.foundation.layout.Spacer(Modifier.height(40.dp))
-                app.homeplay.ui.ChoiceGrid("Sleep timer", "Off", "Fades out gently at the end.", listOf("Off", "15 min", "30 min", "45 min", "1 hour", "Chapter end"), 0) {}
+                app.homeplay.ui.ChoiceGrid("Sleep timer", "Off", "Fades out gently at the end.", listOf("Off", "15 min", "30 min", "45 min", "1 hour", "Chapter end", "2 chapters", "3 chapters"), 0) {}
             }
         }
     }
@@ -874,6 +875,53 @@ abstract class ScreenshotTest(private val shard: Int) {
     @Test @Config(qualifiers = "w800dp-h1200dp-night-hdpi") fun tablet_player() { prefix = "tablet_"; nowPlayingMusic() }
     @Test @Config(qualifiers = "w400dp-h1300dp-night-xhdpi") fun radioTall() { prefix = "tall_"; radioHome() }
     @Test @Config(qualifiers = "w400dp-h1300dp-notnight-xhdpi") fun light_radioTall() { prefix = "light_tall_"; radioHome() }
+
+    @Test fun places() {
+        val now = System.currentTimeMillis()
+        app.homeplay.data.PlaceHistory.played("b1", 21_000.0, 23_400.0, now - 90_000_000, now - 87_000_000, asleep = true)
+        app.homeplay.data.PlaceHistory.jumped("b1", 23_400.0, 21_900.0, now - 9_000_000)
+        app.homeplay.data.PlaceHistory.played("b1", 21_900.0, 23_000.0, now - 8_990_000, now - 7_800_000)
+        val snap = app.homeplay.ui.Snap("m", "Project Hail Mary", "Andy Weir", null, true, false, 0, 0, "book", "b1", 1f, false, 0, false, false, 23_000.0, 58_000.0)
+        shot("places") { Surfaced { app.homeplay.ui.PlacesSheet(snap, detail.chapters) {} } }
+    }
+    @Test fun undoJump() {
+        app.homeplay.playback.JumpLog.clear()
+        app.homeplay.playback.JumpLog.add("b1", 21_000.0, 23_000.0)
+        prefix = "undo_"
+        nowPlayingBook()
+    }
+    @Composable private fun Surfaced(content: @Composable () -> Unit) =
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxSize()) { androidx.compose.foundation.layout.Column { content() } }
+
+    @Test @Config(qualifiers = "w400dp-h1700dp-night-xxhdpi") fun seriesMissing() {
+        java.io.File(RuntimeEnvironment.getApplication().filesDir, "missing").mkdirs()
+        java.io.File(RuntimeEnvironment.getApplication().filesDir, "missing/s1.json").writeText("""{"at":1,"books":[
+            {"asin":"a","title":"Babylon's Ashes","author":"","number":"6","release":"2016-12-06","cover":"http://127.0.0.1:9/m1","link":""},
+            {"asin":"b","title":"A Brand New One","author":"","number":"10","release":"2099-03-04","cover":"http://127.0.0.1:9/m2","link":""}]}""")
+        prefix = "missing_"
+        seriesPage()
+    }
+    private val lists get() = listOf(
+        app.homeplay.data.AbsCollection("c1", "Space Operas", "Big ships, long journeys.", books.take(4), false),
+        app.homeplay.data.AbsCollection("p1", "Holiday Listening", "", books.drop(2), true),
+        app.homeplay.data.AbsCollection("p2", "For the Car", "", books.take(1), true),
+    )
+    @Test fun collections() { LoadCache.put("collections-lib1", lists); shot("collections") { app.homeplay.ui.CollectionsScreen("lib1") } }
+    @Test fun collectionPage() { LoadCache.put("collections-lib1", lists); shot("collection_page") { app.homeplay.ui.CollectionScreen(app.homeplay.ui.Screen.CollectionPage("lib1", "cc1", "Space Operas")) } }
+    @Test fun collectionPicker() { LoadCache.put("collections-lib1", lists); shot("collection_picker") { Surfaced { app.homeplay.ui.CollectionPickerBody(books[4].copy(libraryId = "lib1")) } } }
+    @Test fun widgets() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val art = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888).also { Canvas(it).drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 300f, 300f, 0xFF8E2DE2.toInt(), 0xFF4A00E0.toInt(), Shader.TileMode.CLAMP) }) }
+        val s = app.homeplay.playback.PlayerWidget.State("Project Hail Mary", "Chapter 6", "x", true, 400, true, false, app.homeplay.playback.PlayerWidget.tint(art))
+        val cover = app.homeplay.playback.PlayerWidget.rounded(art, 216)
+        shot("widgets") {
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+                for ((layout, w, h) in listOf(Triple(R.layout.widget_wide, 360, 76), Triple(R.layout.widget_big, 360, 180), Triple(R.layout.widget_small, 160, 160)))
+                    for (state in if (layout == R.layout.widget_wide) listOf(s, s.copy(title = "Get Lucky", sub = "Daft Punk", spoken = false, playing = false), null) else listOf(s))
+                        androidx.compose.ui.viewinterop.AndroidView({ app.homeplay.playback.PlayerWidget.views(ctx, layout, state, if (state == null) null else cover).apply(it, android.widget.FrameLayout(it)) }, Modifier.size(w.dp, h.dp))
+            }
+        }
+    }
 }
 
 class ScreenshotTestA : ScreenshotTest(0)

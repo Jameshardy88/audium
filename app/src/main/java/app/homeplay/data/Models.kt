@@ -51,6 +51,10 @@ data class AbsChapter(val start: Double, val end: Double, val title: String)
 data class AbsEpisode(val id: String, val title: String, val ino: String, val ext: String, val duration: Double, val publishedAt: Long)
 data class AbsEpisodeRef(val item: AbsItem, val episode: AbsEpisode)
 data class AbsSeries(val id: String, val name: String, val books: List<AbsItem>)
+/** A collection (shared by everyone on the server) or one of your own playlists. */
+data class AbsCollection(val id: String, val name: String, val description: String, val books: List<AbsItem>, val isPlaylist: Boolean) {
+    val key get() = (if (isPlaylist) "p" else "c") + id
+}
 data class AbsAuthor(val id: String, val name: String, val numBooks: Int)
 
 data class AbsDetail(

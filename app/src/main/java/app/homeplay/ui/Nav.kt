@@ -46,6 +46,8 @@ sealed interface Screen {
     // Books and podcasts
     data class BookGrid(val title: String, val libraryId: String, val filter: String?, val sort: String, val desc: Boolean) : Screen
     data class SeriesList(val libraryId: String) : Screen
+    data class Collections(val libraryId: String) : Screen
+    data class CollectionPage(val libraryId: String, val key: String, val name: String) : Screen
     data class SeriesPage(val libraryId: String, val series: AbsSeries) : Screen
     data class AuthorList(val libraryId: String) : Screen
     data class AuthorPage(val libraryId: String, val author: AbsAuthor) : Screen

@@ -294,6 +294,8 @@ private fun ScreenContent(screen: Screen) {
         Screen.MusicSearch -> MusicSearchScreen()
         is Screen.BookGrid -> BookGridScreen(screen)
         is Screen.SeriesList -> SeriesListScreen(screen.libraryId)
+        is Screen.Collections -> app.homeplay.ui.CollectionsScreen(screen.libraryId)
+        is Screen.CollectionPage -> app.homeplay.ui.CollectionScreen(screen)
         is Screen.SeriesPage -> SeriesScreen(screen.libraryId, screen.series)
         is Screen.AuthorList -> AuthorListScreen(screen.libraryId)
         is Screen.AuthorPage -> AuthorScreen(screen.libraryId, screen.author)

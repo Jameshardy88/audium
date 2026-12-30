@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import app.homeplay.data.Abs
+import app.homeplay.data.AbsItem
+import app.homeplay.data.Downloads
+import app.homeplay.data.WantToRead
 import app.homeplay.data.Navidrome
 import app.homeplay.data.Prefs
 import app.homeplay.data.Radio
@@ -18,6 +21,22 @@ object CarLibrary {
     private const val ALBUMS = "albums"
     private const val LOVED = "loved"
     private const val RADIO = "radio"
+
+    // The car shows at most four tabs, so everything else lives inside them.
+    private const val BOOKS = "books"
+    private const val MUSIC = "music"
+    private const val MORE = "more"
+    private const val SERIES = "series"
+    private const val AUTHORS = "authors"
+    private const val COLLECTIONS = "collections"
+    private const val WANT = "want"
+    private const val NEW_BOOKS = "newbooks"
+    private const val ALL_BOOKS = "allbooks"
+    private const val ON_PHONE = "onphone"
+    private const val SHOWS = "shows"
+
+    /** Longer lists are split by first letter, because scrolling through hundreds while driving is no good. */
+    private const val LONG = 60
 
     fun folder(id: String, title: String, art: String? = null): MediaItem = MediaItem.Builder()
         .setMediaId(id)
@@ -52,13 +71,48 @@ object CarLibrary {
 
     suspend fun children(ctx: Context, parentId: String): List<MediaItem> = when {
         parentId == ROOT -> buildList {
-            if (Prefs.absConfigured) add(folder(CONTINUE, "Continue Listening"))
-            if (Prefs.ndConfigured) {
-                add(folder(PLAYLISTS, "Playlists"))
-                add(folder(ALBUMS, "Recently Added Music"))
-                add(folder(LOVED, "Loved Songs"))
+            if (Prefs.absConfigured) {
+                add(folder(CONTINUE, "Continue"))
+                add(folder(BOOKS, "Books"))
             }
-            add(folder(RADIO, "Radio"))
+            if (Prefs.ndConfigured) add(folder(MUSIC, "Music"))
+            add(if (Prefs.absConfigured) folder(MORE, "Podcasts & Radio") else folder(RADIO, "Radio"))
+        }
+
+        parentId == BOOKS -> buildList {
+            if (WantToRead.items.isNotEmpty()) add(folder(WANT, "Want to Read"))
+            add(folder(SERIES, "Series"))
+            add(folder(AUTHORS, "Authors"))
+            add(folder(COLLECTIONS, "Collections"))
+            add(folder(NEW_BOOKS, "Recently Added"))
+            add(folder(ON_PHONE, "On This Phone"))
+            add(folder(ALL_BOOKS, "All Books"))
+        }
+        parentId == WANT -> WantToRead.items.map(::book)
+        parentId == ON_PHONE -> Downloads.downloadedItems(ctx).filter { !it.isPodcast }.map(::book)
+        parentId == NEW_BOOKS -> libraryId("book")?.let { Abs.items(it, sort = "addedAt", desc = true).take(40).map(::book) }.orEmpty()
+        parentId == ALL_BOOKS || parentId.startsWith("$ALL_BOOKS:") ->
+            lettered(parentId, ALL_BOOKS, libraryId("book")?.let { Abs.items(it) }.orEmpty(), { it.title }, ::book)
+        parentId == SERIES || parentId.startsWith("$SERIES:") ->
+            lettered(parentId, SERIES, libraryId("book")?.let { Abs.seriesList(it) }.orEmpty(), { it.name }) { s ->
+                folder("one-series:${s.id}", s.name, s.books.firstOrNull()?.let { Abs.coverUrl(it.id) })
+            }
+        parentId == AUTHORS || parentId.startsWith("$AUTHORS:") ->
+            lettered(parentId, AUTHORS, libraryId("book")?.let { Abs.authors(it) }.orEmpty(), { it.name }) { a ->
+                folder("one-author:${a.id}", a.name, Abs.authorImageUrl(a.id))
+            }
+        parentId == COLLECTIONS -> libraryId("book")?.let { lib -> Abs.collections(lib).map { folder("one-list:${it.key}", it.name, it.books.firstOrNull()?.let { b -> Abs.coverUrl(b.id) }) } }.orEmpty()
+        parentId.startsWith("one-series:") -> libraryId("book")?.let { Abs.seriesBooks(it, parentId.substringAfter(':')).map(::book) }.orEmpty()
+        parentId.startsWith("one-author:") -> libraryId("book")?.let { Abs.items(it, Abs.filter("authors", parentId.substringAfter(':'))).map(::book) }.orEmpty()
+        parentId.startsWith("one-list:") -> libraryId("book")?.let { lib -> Abs.collections(lib).firstOrNull { it.key == parentId.substringAfter(':') }?.books?.map(::book) }.orEmpty()
+
+        parentId == MUSIC -> listOf(folder(PLAYLISTS, "Playlists"), folder(ALBUMS, "Recently Added"), folder(LOVED, "Loved Songs"))
+
+        parentId == MORE -> listOf(folder(SHOWS, "Podcasts"), folder(RADIO, "Radio"))
+        parentId == SHOWS -> libraryId("podcast")?.let { lib -> Abs.items(lib).map { folder("one-show:${it.id}", it.title, Abs.coverUrl(it.id)) } }.orEmpty()
+        parentId.startsWith("one-show:") -> parentId.substringAfter(':').let { id ->
+            val d = Abs.detail(ctx, id)
+            d.episodes.take(50).map { playable("car-ep:$id:${it.id}", it.title, d.item.title, Abs.coverUrl(id)) }
         }
 
         parentId == CONTINUE -> buildList {
@@ -80,6 +134,20 @@ object CarLibrary {
         parentId.startsWith("al:") -> parentId.removePrefix("al:").let { songItems("al", it, Navidrome.album(it).second) }
         parentId == RADIO -> Radio.favourites.map { playable("radio:${it.id}", it.name, it.tags.ifEmpty { "Radio" }, it.logo.ifEmpty { null }) }
         else -> emptyList()
+    }
+
+    private fun book(b: AbsItem) = playable("car-book:${b.id}", b.title, b.author, Abs.coverUrl(b.id))
+
+    /** The whole list if it's short, letters if it's long, or one letter's worth when [parentId] names one. */
+    private fun <T> lettered(parentId: String, root: String, all: List<T>, name: (T) -> String, row: (T) -> MediaItem): List<MediaItem> {
+        fun letter(t: T): String {
+            val n = name(t).trim().removePrefix("The ").removePrefix("A ").removePrefix("An ")
+            val c = java.text.Normalizer.normalize(n.take(1), java.text.Normalizer.Form.NFD).take(1).uppercase()
+            return if (c.isNotEmpty() && c[0] in 'A'..'Z') c else "#"
+        }
+        if (parentId != root) return parentId.substringAfter(':').let { l -> all.filter { letter(it) == l }.map(row) }
+        if (all.size <= LONG) return all.map(row)
+        return all.groupBy(::letter).toSortedMap().map { (l, of) -> folder("$root:$l", "$l  (${of.size})") }
     }
 
     private fun songItems(source: String, sourceId: String, songs: List<Song>) = songs.map {

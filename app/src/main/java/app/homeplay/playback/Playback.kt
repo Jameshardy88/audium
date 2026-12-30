@@ -270,4 +270,11 @@ object Playback {
     val sleepAt: Long get() = SleepTimer.endsAt
 
     fun setSleepTimer(minutes: Double) = SleepTimer.start(minutes)
+
+    /** Takes you back to where you were before the last jump. */
+    fun undoJump(p: Player, jump: JumpLog.Jump) {
+        JumpLog.clear()
+        JumpLog.quiet()
+        seekBook(p, jump.from)
+    }
 }

@@ -142,6 +142,52 @@ object Abs {
             ?.map(::parseAuthor)?.sortedBy { it.name.lowercase() } ?: emptyList()
     }
 
+    /** Audible's number for a book: from the book's own details, or else by asking the server to look it up. */
+    suspend fun asin(b: AbsItem, seriesName: String): String? = withContext(Dispatchers.IO) {
+        if (rawMeta[b.id] == null) runCatching { detail(Prefs.app, b.id) }
+        rawMeta[b.id]?.second?.str("asin")?.takeIf { it.isNotEmpty() } ?: runCatching {
+            fun q(s: String) = URLEncoder.encode(s, "UTF-8")
+            getArray("/api/search/books?provider=audible.uk&title=${q(b.title)}&author=${q(b.author.substringBefore(','))}").objects().firstOrNull { r ->
+                r.optJSONArray("series")?.objects().orEmpty().any { it.str("series").equals(seriesName, ignoreCase = true) } ||
+                    r.str("title").equals(b.title, ignoreCase = true)
+            }?.str("asin")?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    // ---------- Collections and playlists
+
+    /** Collections first, then your own playlists of books. */
+    suspend fun collections(libraryId: String): List<AbsCollection> = withContext(Dispatchers.IO) {
+        fun list(what: String) = getJson("/api/libraries/$libraryId/$what?limit=0").let { it.optJSONArray("results") ?: it.optJSONArray(what) }?.objects().orEmpty()
+        val shared = list("collections").map { c ->
+            AbsCollection(c.str("id"), c.str("name"), c.str("description"), c.optJSONArray("books")?.objects().orEmpty().map(::parseSummary), false)
+        }
+        // Playlists can hold podcast episodes too; those stay out of the books pages.
+        val mine = list("playlists").map { p ->
+            val books = p.optJSONArray("items")?.objects().orEmpty().filter { it.str("episodeId").isEmpty() }.mapNotNull { it.optJSONObject("libraryItem")?.let(::parseSummary) }
+            AbsCollection(p.str("id"), p.str("name"), p.str("description"), books, true)
+        }
+        shared + mine
+    }
+
+    suspend fun setInCollection(c: AbsCollection, bookId: String, inside: Boolean) = withContext(Dispatchers.IO) {
+        when {
+            c.isPlaylist && inside -> send("POST", "/api/playlists/${c.id}/item", JSONObject().put("libraryItemId", bookId))
+            c.isPlaylist -> send("DELETE", "/api/playlists/${c.id}/item/$bookId", null)
+            inside -> send("POST", "/api/collections/${c.id}/book", JSONObject().put("id", bookId))
+            else -> send("DELETE", "/api/collections/${c.id}/book/$bookId", null)
+        }
+        Unit
+    }
+
+    /** Collections are shared and need permission to edit the library; playlists are your own. */
+    suspend fun newCollection(libraryId: String, name: String, bookId: String, playlist: Boolean) = withContext(Dispatchers.IO) {
+        val o = JSONObject().put("libraryId", libraryId).put("name", name)
+        if (playlist) send("POST", "/api/playlists", o.put("items", JSONArray().put(JSONObject().put("libraryItemId", bookId))))
+        else send("POST", "/api/collections", o.put("books", JSONArray().put(bookId)))
+        Unit
+    }
+
     /** Books in a series, in reading order. */
     suspend fun seriesBooks(libraryId: String, seriesId: String): List<AbsItem> =
         items(libraryId, filter("series", seriesId)).sortedBy { seriesNumber(it.series) }
