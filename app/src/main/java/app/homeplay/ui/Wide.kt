@@ -66,7 +66,7 @@ fun SideTabs(tabs: List<TabSpec>, selected: Int, onSelect: (Int) -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(t.icon, null, tint = col)
+                        Icon(if (i == selected) t.chosenIcon else t.icon, null, tint = col)
                         Text(t.label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Medium), color = col, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                     }
                 }

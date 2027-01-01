@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.filled.Home
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -36,11 +35,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Podcasts
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -180,14 +174,6 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
         canPop = stack.size > 1,
     )
 
-    val tabs = listOf(
-        Triple("Home", Icons.Filled.Home, 0),
-        Triple("Music", Icons.Filled.MusicNote, 1),
-        Triple("Books", Icons.Filled.AutoStories, 2),
-        Triple("Podcasts", Icons.Filled.Podcasts, 3),
-        Triple("Radio", Icons.Filled.Radio, 4),
-    )
-
     val wide = app.homeplay.ui.isWide()
     val pickTab: (Int) -> Unit = { i ->
         if (tab == i) {
@@ -197,13 +183,12 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
             Prefs.lastTab = i
         }
     }
-    val tabSpecs = tabs.map { (label, icon, _) -> app.homeplay.ui.TabSpec(label, icon) }
 
     // Held sideways, the camera cut-out and any side buttons sit beside the page rather than above it.
     val sides = WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxSize().windowInsetsPadding(sides)) {
-        if (wide) app.homeplay.ui.SideTabs(tabSpecs, tab, pickTab)
+        if (wide) app.homeplay.ui.SideTabs(app.homeplay.ui.AudiumTabs, tab, pickTab)
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             containerColor = MaterialTheme.colorScheme.background,
@@ -213,7 +198,7 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
                     app.homeplay.ui.UpdateBanner()
                     MiniPlayer(onOpen = { coverFlies = Travel.book(Travel.MINI, Travel.FULL); nowPlaying = true }, player = player)
                     if (wide) Spacer(Modifier.navigationBarsPadding())
-                    else app.homeplay.ui.GlassTabBar(tabSpecs, selected = tab, onSelect = pickTab)
+                    else app.homeplay.ui.GlassTabBar(app.homeplay.ui.AudiumTabs, selected = tab, onSelect = pickTab)
                 }
             },
         ) { padding ->

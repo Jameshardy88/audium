@@ -202,8 +202,12 @@ fun greeting(): String = when (java.time.LocalTime.now().hour) {
     else -> "Good evening"
 }
 
-/** One tab in the bottom bar. */
-data class TabSpec(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+/** One tab in the bottom bar, with the solid icon it switches to when chosen. */
+data class TabSpec(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val chosenIcon: androidx.compose.ui.graphics.vector.ImageVector,
+)
 
 /**
  * The bottom tab bar: a translucent strip where the chosen tab sits in a soft glowing pill
@@ -240,7 +244,7 @@ fun GlassTabBar(tabs: List<TabSpec>, selected: Int, onSelect: (Int) -> Unit) {
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                     ) {
-                        androidx.compose.material3.Icon(t.icon, t.label, tint = col, modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
+                        androidx.compose.material3.Icon(if (on) t.chosenIcon else t.icon, t.label, tint = col, modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
                         androidx.compose.material3.Text(
                             t.label,
                             style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium),

@@ -1,2 +1,2 @@
-- Share one phone with the family: add people in Settings, People, then tap the circle at the top of Home to switch. No password needed to switch.
-- Everyone has their own books, music, places, downloads and settings. Yours stay exactly as they are.
+- New icons along the bottom: a matching set drawn for Audium, with a simple open book for Books and a microphone for Podcasts.
+- The tab you are on now fills in, so it is easier to see where you are.

@@ -521,19 +521,22 @@ abstract class ScreenshotTest(private val shard: Int) {
                 androidx.compose.foundation.layout.Column(Modifier.align(Alignment.BottomCenter)) {
                     MiniPlayer(onOpen = {}, player = player)
                     app.homeplay.ui.GlassTabBar(
-                        listOf(
-                            app.homeplay.ui.TabSpec("Home", androidx.compose.material.icons.Icons.Filled.Home),
-                            app.homeplay.ui.TabSpec("Music", androidx.compose.material.icons.Icons.Filled.MusicNote),
-                            app.homeplay.ui.TabSpec("Books", androidx.compose.material.icons.Icons.Filled.AutoStories),
-                            app.homeplay.ui.TabSpec("Podcasts", androidx.compose.material.icons.Icons.Filled.Podcasts),
-                            app.homeplay.ui.TabSpec("Radio", androidx.compose.material.icons.Icons.Filled.Radio),
-                        ),
+                        app.homeplay.ui.AudiumTabs,
                         selected = 0,
                     ) {}
                 }
             }
         }
     }
+
+    /** Every tab chosen in turn, so each icon is seen both as an outline and filled in. */
+    @Test fun tabIcons() = shot("tab_icons") {
+        androidx.compose.foundation.layout.Column {
+            repeat(5) { app.homeplay.ui.GlassTabBar(app.homeplay.ui.AudiumTabs, selected = it) {} }
+            app.homeplay.ui.SideTabs(app.homeplay.ui.AudiumTabs, selected = 3) {}
+        }
+    }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_tabIcons() { prefix = "light_"; tabIcons() }
 
     @Test fun showPage() {
         val show = AbsItem("pod1", "The Daily Tech", "Tech Media", 0.0, true)
