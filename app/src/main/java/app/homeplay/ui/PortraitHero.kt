@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -76,7 +77,7 @@ fun portraitBarAfter(): Dp = portraitHeight() - 60.dp
 /**
  * Top of a person's page: their photo from edge to edge, going soft and then melting into the
  * page, with their name over the bottom of it. The photo turns gently from side to side, and
- * moves slower than the page as you scroll. With no photo, their initials take its place.
+ * moves slower than the page as you scroll. Pulling down stretches it. With no photo, their initials take its place.
  */
 @Composable
 fun PortraitHero(
@@ -87,11 +88,18 @@ fun PortraitHero(
     list: LazyListState,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val height = portraitHeight()
+    val still = portraitHeight()
+    // Pulling the page down stretches the photo, and it springs back when let go.
+    val refresh = LocalPageRefresh.current
+    val stretch by animateFloatAsState(
+        if (motionOn()) (refresh?.pull ?: 0f).coerceIn(0f, 1.5f) else 0f,
+        spring(dampingRatio = 0.55f, stiffness = 500f), label = "stretch",
+    )
+    val height = still + 64.dp * stretch
     val wide = isWide()
     val bg = MaterialTheme.colorScheme.background
     val picture = rememberPortrait(photo)
-    val heightPx = with(LocalDensity.current) { height.toPx() }
+    val heightPx = with(LocalDensity.current) { still.toPx() }
     val onScreen by remember(list, heightPx) {
         derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < heightPx }
     }

@@ -376,8 +376,9 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                 val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 var swipe by remember { mutableFloatStateOf(0f) }
                 val swipeAnim by animateFloatAsState(swipe, spring(dampingRatio = 0.7f, stiffness = 400f), label = "swipe")
+                val tilt = rememberTilt()
                 Box(
-                    (if (sideways) Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true) else Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1f)).then(
+                    (if (sideways) Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true) else Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1f)).tiltTouch(tilt).then(
                         if (s.isMusic) Modifier.pointerInput(s.mediaId) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -402,7 +403,7 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                             translationX = swipeAnim
                             rotationZ = swipeAnim / 60f
                             alpha = 1f - (kotlin.math.abs(swipeAnim) / (size.width * 1.6f)).coerceIn(0f, 0.5f)
-                        },
+                        }.tilted(tilt, 22.dp),
                         corner = 22.dp,
                         elevation = if (s.playWhenReady) 40.dp else 14.dp,
                     )

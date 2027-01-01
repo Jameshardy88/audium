@@ -109,6 +109,8 @@ class PageRefresh {
     /** How many things on the page can be refreshed. With none, pulling down does nothing. */
     var loaders by mutableIntStateOf(0)
     private var busy = 0
+    /** How far a finger has pulled the page down: 1 is enough to refresh. Back to 0 as soon as it's let go. */
+    var pull by androidx.compose.runtime.mutableFloatStateOf(0f)
 
     fun start() { refreshing = true; busy = 0; tick++ }
     fun began() { busy++ }
@@ -312,6 +314,14 @@ fun ScreenScaffold(
 
     androidx.compose.runtime.CompositionLocalProvider(LocalPageAnim provides pageAnim, LocalPageRefresh provides refresh) {
     val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    LaunchedEffect(refresh, pull) {
+        // The spinner stays down while refreshing and then slides away. That part isn't the finger, so skip it.
+        var spinner = false
+        androidx.compose.runtime.snapshotFlow { refresh.refreshing to pull.distanceFraction }.collect { (on, far) ->
+            if (on) spinner = true else if (far <= 0f) spinner = false
+            refresh.pull = if (spinner) 0f else far
+        }
+    }
     if (refresh.refreshing) androidx.compose.runtime.LaunchedEffect(refresh.tick) { delay(20_000); refresh.refreshing = false }
     Box(
         Modifier.fillMaxSize().background(bg)

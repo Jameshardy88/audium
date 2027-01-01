@@ -1,6 +1,4 @@
 - New icons along the bottom: a matching set drawn for Audium, with a simple open book for Books and a microphone for Podcasts.
 - The tab you are on now fills in, so it is easier to see where you are.
-- Artist and author pages now open with their photo right across the top. It goes soft and melts into the page, with their name over the bottom of it.
-- The photo turns gently from side to side, and moves slower than the page as you scroll. It stays still if you have animations turned off on your phone.
-- No photo? Their initials take its place.
-- Kids mode: in Settings, People, turn it on for a child. They get books and music only, with no podcasts, radio or suggestions from Audible, and need a PIN to leave their profile.
+- The big cover on the player leans under your finger like a record sleeve, with light sliding across it. Swiping to skip and pulling down to close work as before.
+- Pull down on an artist or author page and their photo stretches, then springs back.
