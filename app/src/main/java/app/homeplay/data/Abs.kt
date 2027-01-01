@@ -39,7 +39,7 @@ object Abs {
 
     fun coverUrl(itemId: String) = "${base()}/api/items/$itemId/cover?width=600"
     fun fileUrl(itemId: String, ino: String) = "${base()}/api/items/$itemId/file/$ino"
-    fun authorImageUrl(authorId: String) = "${base()}/api/authors/$authorId/image?width=300"
+    fun authorImageUrl(authorId: String, width: Int = 300) = "${base()}/api/authors/$authorId/image?width=$width"
     fun progressKey(itemId: String, episodeId: String?) =
         if (episodeId.isNullOrEmpty()) itemId else "$itemId/$episodeId"
 

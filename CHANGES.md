@@ -1,2 +1,3 @@
-- Share one phone with the family: add people in Settings, People, then tap the circle at the top of Home to switch. No password needed to switch.
-- Everyone has their own books, music, places, downloads and settings. Yours stay exactly as they are.
+- Artist and author pages now open with their photo right across the top. It goes soft and melts into the page, with their name over the bottom of it.
+- The photo turns gently from side to side, and moves slower than the page as you scroll. It stays still if you have animations turned off on your phone.
+- No photo? Their initials take its place.
