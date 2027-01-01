@@ -43,7 +43,6 @@ import androidx.compose.material.icons.Icons
 import app.homeplay.data.UpNext
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.AddCircleOutline
@@ -319,7 +318,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
             QuickLinks(listOfNotNull(
                 QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
                 if (app.homeplay.data.People.kidsMode) null else QuickLink("Recommended", Icons.Filled.AutoAwesome) { nav.push(Screen.Recommended(libraryId)) },
-                QuickLink("Series", Icons.Filled.AutoStories) { nav.push(Screen.SeriesList(libraryId)) },
+                QuickLink("Series", OpenBook) { nav.push(Screen.SeriesList(libraryId)) },
                 QuickLink("Authors", Icons.Filled.Person) { nav.push(Screen.AuthorList(libraryId)) },
                 QuickLink("Collections", Icons.Filled.CollectionsBookmark) { nav.push(Screen.Collections(libraryId)) },
                 QuickLink("In Progress", Icons.Filled.HourglassTop) { nav.push(Screen.BookGrid("In Progress", libraryId, Abs.filter("progress", "in-progress"), "media.metadata.title", false)) },

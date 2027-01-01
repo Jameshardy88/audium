@@ -1,1 +1,2 @@
+- The Series button on the Books page now has the same open book icon as the Books tab.
 - Photos on artist and author pages no longer bend. The photo is now a flat picture that tilts and drifts slowly as one piece, so faces keep their shape.
