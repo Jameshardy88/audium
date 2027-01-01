@@ -26,7 +26,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** Someone who uses Audium on this phone. The first person has an empty id: they keep the app's original storage. */
-data class Person(val id: String, val name: String)
+data class Person(val id: String, val name: String, val kid: Boolean = false)
 
 /**
  * The people sharing this phone. Everyone has their own settings, logins, downloads, places and history,
@@ -44,10 +44,15 @@ object People {
         private set
     private var justSwitched = false
 
+    /** A child's profile is in use: only their own books and music, and a PIN to leave. Fixed until Audium restarts. */
+    @Volatile var kidsMode: Boolean = false
+        private set
+
     /** Called before anything else in the app, with storage not yet pointed at anyone. */
     fun attach(base: Context) {
         raw = base
         activeId = sp.getString("current", "").orEmpty().takeIf { id -> id.isEmpty() || added().any { it.id == id } }.orEmpty()
+        kidsMode = added().any { it.id == activeId && it.kid }
         justSwitched = sp.getBoolean("switched", false)
     }
 
@@ -57,12 +62,12 @@ object People {
     }
 
     private fun added(): List<Person> = runCatching {
-        JSONArray(sp.getString("list", "[]")).objects().map { Person(it.str("id"), it.str("name")) }.filter { it.id.isNotEmpty() }
+        JSONArray(sp.getString("list", "[]")).objects().map { Person(it.str("id"), it.str("name"), it.optBoolean("kid")) }.filter { it.id.isNotEmpty() }
     }.getOrDefault(emptyList())
 
     private fun save(list: List<Person>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)) }
+        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kid", it.kid)) }
         sp.edit().putString("list", a.toString()).commit()
     }
 
@@ -148,6 +153,46 @@ object People {
         raw.deleteDatabase(dbName(p.id))
         folder(raw.filesDir, p.id).deleteRecursively()
         raw.getExternalFilesDir(null)?.let { folder(it, p.id).deleteRecursively() }
+    }
+
+    // ---------- Kids mode. Kept here rather than in the child's own settings, so nothing in their profile can change it.
+
+    /** Only from a grown-up's profile, and not for the first person, whose phone it is. */
+    fun setKid(p: Person, on: Boolean) {
+        if (kidsMode || p.id.isEmpty() || p.id == activeId || (on && !hasPin)) return
+        save(added().map { if (it.id == p.id) it.copy(kid = on) else it })
+    }
+
+    val hasPin: Boolean get() = sp.contains("pin")
+
+    fun setPin(pin: String) {
+        if (kidsMode) return
+        val salt = UUID.randomUUID().toString()
+        sp.edit().putString("pinSalt", salt).putString("pin", hash(pin, salt)).remove("pinMisses").remove("pinWait").commit()
+    }
+
+    private fun hash(pin: String, salt: String) =
+        MessageDigest.getInstance("SHA-256").digest((salt + pin).toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** Children can move between each other's profiles, but need the PIN to reach a grown-up's. */
+    fun needsPin(to: Person) = kidsMode && !to.kid
+
+    /** Seconds until another guess is allowed. Every fifth miss means a minute's wait, so it can't just be guessed. */
+    fun pinWait(now: Long = System.currentTimeMillis()): Int {
+        val left = sp.getLong("pinWait", 0L) - now
+        // A clock that has been changed shouldn't lock anyone out for longer than the wait itself.
+        return if (left <= 0) 0 else ((left.coerceAtMost(60_000) + 999) / 1000).toInt()
+    }
+
+    /** True for the PIN, or for the password of the first person, in case the PIN is forgotten. */
+    fun unlock(typed: String, now: Long = System.currentTimeMillis()): Boolean {
+        if (pinWait(now) > 0) return false
+        val first = raw.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val passwords = listOf("absPass", "ndPass").map { first.getString(it, "").orEmpty() }.filter { it.isNotEmpty() }
+        val ok = hash(typed, sp.getString("pinSalt", "").orEmpty()) == sp.getString("pin", null) || typed in passwords
+        val misses = if (ok) 0 else sp.getInt("pinMisses", 0) + 1
+        sp.edit().putInt("pinMisses", misses).apply { if (!ok && misses % 5 == 0) putLong("pinWait", now + 60_000) }.commit()
+        return ok
     }
 
     // ---------- Switching

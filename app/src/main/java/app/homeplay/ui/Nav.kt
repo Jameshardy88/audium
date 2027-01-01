@@ -56,6 +56,16 @@ sealed interface Screen {
     data class PodcastPage(val item: AbsItem) : Screen
 }
 
+/** Pages a child's profile can't open: anything that reaches past their own books and music, or changes the setup. */
+fun offLimits(s: Screen): Boolean = when (s) {
+    Screen.PodcastsHome, Screen.RadioHome, Screen.PodcastSearch, Screen.PodcastSetup, Screen.UpNext, Screen.Discover, Screen.ReportProblem -> true
+    is Screen.Recommended, is Screen.NewEpisodes, is Screen.PodcastPage -> true
+    is Screen.SettingsPage -> s.id !in KID_SETTINGS
+    else -> false
+}
+
+internal val KID_SETTINGS = setOf("people", "appearance", "playback", "sound", "sleep", "car", "offline")
+
 class Nav(
     val push: (Screen) -> Unit,
     val pop: () -> Unit,

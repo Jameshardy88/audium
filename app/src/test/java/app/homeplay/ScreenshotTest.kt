@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.media3.exoplayer.ExoPlayer
 import app.homeplay.data.Abs
 import app.homeplay.data.AbsChapter
@@ -117,6 +118,23 @@ abstract class ScreenshotTest(private val shard: Int) {
         return bmp
     }
 
+    /** A made-up person in front of a striped wall, so the bend in the photo is easy to see. */
+    private fun portrait(): Bitmap {
+        val bmp = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        fun fill(col: Long) = Paint().apply { color = col.toInt(); isAntiAlias = true }
+        c.drawColor(0xFFB9653A.toInt())
+        for (i in 0 until 12) c.drawRect(i * 50f, 0f, i * 50f + 22f, 600f, fill(0xFF9C4D2A))
+        c.drawCircle(110f, 120f, 55f, fill(0xFFF2C265))
+        c.drawRoundRect(110f, 430f, 490f, 760f, 120f, 120f, fill(0xFF22384F))
+        c.drawRoundRect(255f, 340f, 345f, 480f, 40f, 40f, fill(0xFFC98F6B))
+        c.drawOval(190f, 90f, 410f, 330f, fill(0xFF2B1B14))
+        c.drawOval(205f, 130f, 395f, 395f, fill(0xFFE0A982))
+        c.drawCircle(262f, 245f, 11f, fill(0xFF2B1B14)); c.drawCircle(338f, 245f, 11f, fill(0xFF2B1B14))
+        c.drawRoundRect(265f, 322f, 335f, 332f, 5f, 5f, fill(0xFF8C4A3A))
+        return bmp
+    }
+
     @Before
     fun setUp() {
         val ctx = RuntimeEnvironment.getApplication()
@@ -128,7 +146,9 @@ abstract class ScreenshotTest(private val shard: Int) {
             ImageLoader.Builder(ctx).components {
                 add(object : Interceptor {
                     override suspend fun intercept(chain: Interceptor.Chain): ImageResult =
-                        SuccessResult(BitmapDrawable(ctx.resources, art(chain.request.data.toString().substringBefore("?width").substringBefore("&size"))), chain.request, DataSource.MEMORY)
+                        if ("nophoto" in chain.request.data.toString()) coil.request.ErrorResult(null, chain.request, java.io.IOException("404"))
+                        else if (Regex("/authors/|id=ar1&").containsMatchIn(chain.request.data.toString())) SuccessResult(BitmapDrawable(ctx.resources, portrait()), chain.request, DataSource.MEMORY)
+                        else SuccessResult(BitmapDrawable(ctx.resources, art(chain.request.data.toString().substringBefore("?width").substringBefore("&size"))), chain.request, DataSource.MEMORY)
                 })
             }.build()
         )
@@ -271,6 +291,26 @@ abstract class ScreenshotTest(private val shard: Int) {
         app.homeplay.data.Abs.progress = emptyMap()
     }
 
+    private fun person(id: String, name: String, file: String, swipe: Float = 0f) {
+        LoadCache.put("author-$id", books.map { it.copy(author = name) })
+        shot(file) { app.homeplay.ui.AuthorScreen("lib1", app.homeplay.data.AbsAuthor(id, name, 6)) }
+        if (swipe > 0f) {
+            rule.onRoot().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -swipe), 200); advanceEventTime(200); up() }
+            step(100, 8); picture(file)
+        }
+    }
+    @Test fun authorNoPhoto() = person("nophoto", "Becky Chambers", "author_no_photo")
+    @Test fun authorLongName() = person("au3", "Aleksandr Isayevich Solzhenitsyn", "author_long_name")
+    @Test fun authorScrolled() = person("au4", "Andy Weir", "author_scrolled", 600f)
+    @Test fun authorBar() = person("au4", "Andy Weir", "author_bar", 1500f)
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_author() = person("au4", "Andy Weir", "light_author")
+    @Test @Config(qualifiers = "w860dp-h400dp-night-xhdpi") fun authorSideways() = person("au4", "Andy Weir", "author_sideways")
+    @Test @Config(qualifiers = "w800dp-h1280dp-night-xhdpi") fun authorTablet() = person("au4", "Andy Weir", "author_tablet")
+    @Test fun authorTurning() {
+        person("au4", "Andy Weir", "author_turn_0")
+        for (i in 1..3) { step(1900, 4 / 2); picture("author_turn_$i") }
+    }
+
     private fun shop(asin: String, title: String, author: String, series: String = "", n: String = "", date: String = "2015-01-01") = app.homeplay.data.ShopBook(
         asin, title, "", listOf(author), series, n, "http://x/$asin.jpg", "https://x/$asin", date, 1335, 4.6, 5000, emptySet(), emptySet())
 
@@ -309,6 +349,23 @@ abstract class ScreenshotTest(private val shard: Int) {
     }
     @Test fun people() { family(); shot("people") { app.homeplay.ui.SettingsPageScreen("people") } }
     @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_people() { family(); shot("light_people") { app.homeplay.ui.SettingsPageScreen("people") } }
+    private fun asChild() {
+        family()
+        app.homeplay.data.People.setPin("4821")
+        app.homeplay.data.People.all().drop(2).forEach { app.homeplay.data.People.setKid(it, true) }
+        val raw = RuntimeEnvironment.getApplication().baseContext
+        raw.getSharedPreferences("people", 0).edit().putString("current", app.homeplay.data.People.all()[2].id).commit()
+        app.homeplay.data.People.attach(raw)
+    }
+    @org.junit.After fun grownUpAgain() {
+        val raw = RuntimeEnvironment.getApplication().baseContext
+        raw.getSharedPreferences("people", 0).edit().clear().commit()
+        app.homeplay.data.People.attach(raw)
+    }
+    @Test @Config(qualifiers = "w400dp-h1300dp-night-xhdpi") fun peopleKidsGroup() { asChild(); val k = app.homeplay.data.People.all(); grownUpAgain(); family(); app.homeplay.data.People.setPin("4821"); app.homeplay.data.People.setKid(app.homeplay.data.People.all()[2], true); check(k[2].kid); shot("people_kids_group") { app.homeplay.ui.SettingsPageScreen("people") } }
+    @Test fun peopleKid() { asChild(); shot("people_kid") { app.homeplay.ui.SettingsPageScreen("people") } }
+    @Test fun peopleKidSettings() { asChild(); shot("people_kid_settings") { SettingsScreen() } }
+    @Test fun peopleKidApp() { asChild(); wholeApp("people_kid_app", 2) }
     @Test fun peopleHome() { family(); shot("people_home") { app.homeplay.ui.HomeScreen(app.homeplay.ui.HomeData(books = books)) } }
 
     @Test fun nowPlayingBook() {

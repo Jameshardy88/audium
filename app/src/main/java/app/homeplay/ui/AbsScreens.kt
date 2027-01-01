@@ -316,9 +316,9 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
         val ctx = LocalContext.current
         val scope = rememberCoroutineScope()
         Column {
-            QuickLinks(listOf(
+            QuickLinks(listOfNotNull(
                 QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
-                QuickLink("Recommended", Icons.Filled.AutoAwesome) { nav.push(Screen.Recommended(libraryId)) },
+                if (app.homeplay.data.People.kidsMode) null else QuickLink("Recommended", Icons.Filled.AutoAwesome) { nav.push(Screen.Recommended(libraryId)) },
                 QuickLink("Series", Icons.Filled.AutoStories) { nav.push(Screen.SeriesList(libraryId)) },
                 QuickLink("Authors", Icons.Filled.Person) { nav.push(Screen.AuthorList(libraryId)) },
                 QuickLink("Collections", Icons.Filled.CollectionsBookmark) { nav.push(Screen.Collections(libraryId)) },
@@ -365,7 +365,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
                     }
                 }
                 if (i == 0) WantToReadShelf(libraryId)
-                if (i == 0) BooksToGetShelf(libraryId)
+                if (i == 0 && !app.homeplay.data.People.kidsMode) BooksToGetShelf(libraryId)
                 if (i == 0 && offline.isNotEmpty()) {
                     ShelfHeader("On This Phone")
                     TileRow(offline) { BookTile(it, showPlay = true) }
@@ -547,7 +547,7 @@ fun SeriesScreen(libraryId: String, series: AbsSeries) {
                     books.forEachIndexed { i, b ->
                         BookListRow(b, number = b.series.substringAfterLast('#', "").trim().ifEmpty { "${i + 1}" }, first = i == 0, last = i == books.lastIndex, isNext = b.id == next?.id)
                     }
-                    MissingFromSeries(series, books)
+                    if (!app.homeplay.data.People.kidsMode) MissingFromSeries(series, books)
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -719,11 +719,12 @@ fun AuthorListScreen(libraryId: String) {
 @Composable
 fun AuthorScreen(libraryId: String, author: AbsAuthor) {
     val cols = gridColumns()
-    ScreenScaffold(title = author.name, largeTitle = false) {
+    val scroll = rememberLazyListState()
+    ScreenScaffold(title = author.name, largeTitle = false, state = scroll, barAfter = portraitBarAfter()) {
         item {
             Loader("author-${author.id}", skeleton = Skeleton.GRID, load = { Abs.items(libraryId, Abs.filter("authors", author.id)) }) { list ->
                 Column {
-                    AuthorHero(author, list)
+                    AuthorHero(author, list, scroll)
                     // Books grouped by series, in reading order, then everything else.
                     val bySeries = list.filter { it.series.isNotEmpty() }
                         .groupBy { it.series.substringBefore(" #").trim() }
@@ -746,7 +747,7 @@ fun AuthorScreen(libraryId: String, author: AbsAuthor) {
                         ShelfHeader(if (bySeries.isEmpty()) "Books" else "Other Books")
                         others.chunked(cols).forEach { row -> BookGridRow(row, cols) }
                     }
-                    MissingByAuthor(author, list)
+                    if (!app.homeplay.data.People.kidsMode) MissingByAuthor(author, list)
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -755,65 +756,40 @@ fun AuthorScreen(libraryId: String, author: AbsAuthor) {
 }
 
 @Composable
-private fun AuthorHero(author: AbsAuthor, books: List<AbsItem>) {
+private fun AuthorHero(author: AbsAuthor, books: List<AbsItem>, scroll: androidx.compose.foundation.lazy.LazyListState) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val lime = MaterialTheme.colorScheme.primary
-    val photo = Abs.authorImageUrl(author.id)
-    val colors = rememberArtPalette(photo)
+    val colors = rememberArtPalette(Abs.authorImageUrl(author.id))
     val finished = books.count { Abs.progress[it.id]?.isFinished == true }
     val inProgress = books.filter { val p = Abs.progress[it.id]; p != null && !p.isFinished && p.progress > 0.005 }
         .maxByOrNull { Abs.progress[it.id]?.lastUpdate ?: 0L }
-    Box(Modifier.fillMaxWidth()) {
-        AuroraBackground(colors ?: listOf(LimeDeep, Ink, Color(0xFF1C1D22), LimeDeep), playing = false, modifier = Modifier.matchParentSize())
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(Modifier.size(190.dp).background(Brush.radialGradient(listOf(lime.copy(alpha = 0.25f), Color.Transparent))))
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 16.dp, modifier = Modifier.size(150.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            author.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""),
-                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = lime,
-                        )
-                        Cover(photo, Modifier.size(150.dp), shape = CircleShape)
-                    }
+    PortraitHero(Abs.authorImageUrl(author.id, 1000), author.name, "AUTHOR", colors, scroll) {
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.4f))
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val facts = listOf("BOOKS" to "${books.size}", "LISTENING" to fmtLong(books.sumOf { it.duration }), "FINISHED" to "$finished")
+            facts.forEachIndexed { i, (k, v) ->
+                if (i > 0) Box(Modifier.width(1.dp).height(30.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(k, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(v, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = if (i == 2 && finished > 0) lime else MaterialTheme.colorScheme.onSurface, maxLines = 1)
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                author.name,
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 24.dp),
+        }
+        if (inProgress != null) {
+            PillButton(
+                "Continue: ${inProgress.title}",
+                onClick = { scope.resume(ctx, inProgress.id) },
+                icon = Icons.Filled.PlayArrow,
+                primary = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             )
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.4f))
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val facts = listOf("BOOKS" to "${books.size}", "LISTENING" to fmtLong(books.sumOf { it.duration }), "FINISHED" to "$finished")
-                facts.forEachIndexed { i, (k, v) ->
-                    if (i > 0) Box(Modifier.width(1.dp).height(30.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(k, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(v, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = if (i == 2 && finished > 0) lime else MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                    }
-                }
-            }
-            if (inProgress != null) {
-                PillButton(
-                    "Continue: ${inProgress.title}",
-                    onClick = { scope.resume(ctx, inProgress.id) },
-                    icon = Icons.Filled.PlayArrow,
-                    primary = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                )
-            }
         }
     }
 }

@@ -37,7 +37,7 @@ class OvernightDownloads(ctx: Context, params: WorkerParameters) : CoroutineWork
             }
 
             // The newest unplayed episodes (up to 5) from your podcast libraries.
-            val podcastLibs = runCatching { Abs.libraries("podcast") }.getOrDefault(emptyList())
+            val podcastLibs = if (People.kidsMode) emptyList() else runCatching { Abs.libraries("podcast") }.getOrDefault(emptyList())
             val episodes = podcastLibs.flatMap { runCatching { Abs.recentEpisodes(it.id) }.getOrDefault(emptyList()) }
                 .filter { progress[Abs.progressKey(it.item.id, it.episode.id)]?.isFinished != true }
                 .sortedByDescending { it.episode.publishedAt }

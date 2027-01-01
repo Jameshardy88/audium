@@ -291,14 +291,18 @@ fun ScreenScaffold(
     largeTitle: Boolean = true,
     state: LazyListState = rememberLazyListState(),
     refresh: PageRefresh = remember { PageRefresh() },
+    /** How far to scroll before the slim bar appears, on a page with a tall picture at the top. */
+    barAfter: Dp? = null,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val nav = LocalNav.current
-    val scrolled by remember(largeTitle) {
+    val barAfterPx = barAfter?.let { with(androidx.compose.ui.platform.LocalDensity.current) { it.toPx() } }
+    val scrolled by remember(largeTitle, barAfterPx) {
         derivedStateOf {
-            if (largeTitle) state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 90
+            if (barAfterPx != null) state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > barAfterPx
+            else if (largeTitle) state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 90
             else state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 420
         }
     }

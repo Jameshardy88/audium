@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -73,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.homeplay.data.Album
@@ -158,7 +156,7 @@ internal fun MusicHomeBody(d: MusicHomeData) {
         Loader(cacheKey = "daily-mixes", load = { app.homeplay.data.Mixes.daily(ctx) }, error = { _, _ -> }, loading = {}) { mixes ->
             MixCards(mixes)
         }
-        DiscoverCard()
+        if (!app.homeplay.data.People.kidsMode) DiscoverCard()
         AlbumShelf("Recently Played", d.recent.drop(1)) { nav.push(Screen.AlbumList("Recently Played", "recent")) }
         AlbumShelf("Recently Added", d.newest, wide = true) { nav.push(Screen.AlbumList("Recently Added", "newest")) }
         if (d.playlists.isNotEmpty()) {
@@ -269,8 +267,8 @@ internal data class ArtistData(val albums: List<Album>, val top: List<Song>)
 
 @Composable
 fun ArtistScreen(artist: Artist) {
-    val nav = LocalNav.current
-    ScreenScaffold(title = artist.name, largeTitle = false) {
+    val scroll = rememberLazyListState()
+    ScreenScaffold(title = artist.name, largeTitle = false, state = scroll, barAfter = portraitBarAfter()) {
         item {
             Loader("artist-${artist.id}", load = {
                 coroutineScope {
@@ -278,52 +276,36 @@ fun ArtistScreen(artist: Artist) {
                     val top = async { Navidrome.topSongs(artist.name, 10) }
                     ArtistData(albums.await(), top.await())
                 }
-            }) { d -> ArtistBody(artist, d) }
+            }) { d -> ArtistBody(artist, d, scroll) }
         }
     }
 }
 
 @Composable
-private fun ArtistBody(artist: Artist, d: ArtistData) {
+private fun ArtistBody(artist: Artist, d: ArtistData, scroll: androidx.compose.foundation.lazy.LazyListState) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val lime = MaterialTheme.colorScheme.primary
     val current = rememberSnap()?.mediaId
-    val photo = Navidrome.coverUrl(artist.coverArt, 600)
+    val photo = Navidrome.coverUrl(artist.coverArt, 1000)
     val colors = rememberArtPalette(photo)
     val albums = d.albums.sortedByDescending { it.year }
     suspend fun allSongs() = albums.flatMap { runCatching { Navidrome.album(it.id).second }.getOrDefault(emptyList()) }
     Column {
         // Hero
-        Box(Modifier.fillMaxWidth()) {
-            AuroraBackground(colors ?: listOf(LimeDeep, Ink, Color(0xFF1C1D22), LimeDeep), playing = false, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
-            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 48.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(contentAlignment = Alignment.Center) {
-                    ArtGlow(colors?.getOrNull(0) ?: lime, false, Modifier.size(250.dp))
-                    Cover(photo, Modifier.size(196.dp), shape = CircleShape, elevation = 18.dp)
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("ARTIST", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.14.em, fontWeight = FontWeight.SemiBold), color = lime)
-                Text(
-                    artist.name,
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.035).em),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
-                val songCount = albums.sumOf { it.songCount }
-                val mins = albums.sumOf { it.duration } / 60
-                Text(
-                    listOfNotNull(
-                        "${albums.size} release${if (albums.size == 1) "" else "s"}",
-                        "$songCount songs".takeIf { songCount > 0 },
-                        (if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min").takeIf { mins > 0 },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+        PortraitHero(photo, artist.name, "ARTIST", colors, scroll) {
+            val songCount = albums.sumOf { it.songCount }
+            val mins = albums.sumOf { it.duration } / 60
+            Text(
+                listOfNotNull(
+                    "${albums.size} release${if (albums.size == 1) "" else "s"}",
+                    "$songCount songs".takeIf { songCount > 0 },
+                    (if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min").takeIf { mins > 0 },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
+            )
         }
         // Buttons
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

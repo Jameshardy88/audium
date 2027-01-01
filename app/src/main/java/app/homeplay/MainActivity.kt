@@ -133,7 +133,7 @@ private val roots = listOf(Screen.Home, Screen.MusicHome, Screen.BooksHome, Scre
 @Composable
 internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
     var tab by rememberSaveable {
-        mutableIntStateOf(if (Prefs.startOnHome) 0 else Prefs.lastTab.coerceIn(0, 4))
+        mutableIntStateOf(if (Prefs.startOnHome) 0 else Prefs.lastTab.coerceIn(0, if (app.homeplay.data.People.kidsMode) 2 else 4))
     }
     val stacks = remember { roots.map { mutableStateListOf<Screen>(it) } }
     var nowPlaying by remember { mutableStateOf(false) }
@@ -174,6 +174,9 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
         canPop = stack.size > 1,
     )
 
+    // A child on Kids mode sees only the tabs they are allowed.
+    val tabs = app.homeplay.ui.AudiumTabs.filterIndexed { i, _ -> !app.homeplay.data.People.kidsMode || !app.homeplay.ui.offLimits(roots[i]) }
+
     val wide = app.homeplay.ui.isWide()
     val pickTab: (Int) -> Unit = { i ->
         if (tab == i) {
@@ -188,17 +191,17 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
     val sides = WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxSize().windowInsetsPadding(sides)) {
-        if (wide) app.homeplay.ui.SideTabs(app.homeplay.ui.AudiumTabs, tab, pickTab)
+        if (wide) app.homeplay.ui.SideTabs(tabs, tab, pickTab)
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 Column {
                     app.homeplay.ui.ServerBanner(onOpenSettings = { stack.add(Screen.SettingsPage("servers")) })
-                    app.homeplay.ui.UpdateBanner()
+                    if (!app.homeplay.data.People.kidsMode) app.homeplay.ui.UpdateBanner()
                     MiniPlayer(onOpen = { coverFlies = Travel.book(Travel.MINI, Travel.FULL); nowPlaying = true }, player = player)
                     if (wide) Spacer(Modifier.navigationBarsPadding())
-                    else app.homeplay.ui.GlassTabBar(app.homeplay.ui.AudiumTabs, selected = tab, onSelect = pickTab)
+                    else app.homeplay.ui.GlassTabBar(tabs, selected = tab, onSelect = pickTab)
                 }
             },
         ) { padding ->
@@ -249,6 +252,10 @@ private fun hasHeader(s: Screen) = s is Screen.AlbumPage || s is Screen.Playlist
 
 @Composable
 private fun ScreenContent(screen: Screen) {
+    if (app.homeplay.data.People.kidsMode && app.homeplay.ui.offLimits(screen)) {
+        app.homeplay.ui.ScreenScaffold(title = "Ask a grown-up") { item { app.homeplay.ui.Message("This page isn't part of your profile.") } }
+        return
+    }
     when (screen) {
         Screen.MusicHome -> MusicHome()
         Screen.BooksHome -> BooksHome()

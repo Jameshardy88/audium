@@ -35,7 +35,8 @@ object LastQueue {
         val o = JSONObject(file(ctx).readText())
         val arr = o.getJSONArray("items")
         val items = (0 until arr.length()).mapNotNull { fromJson(arr.getJSONObject(it)) }
-        if (items.isEmpty()) null else Saved(items, o.optInt("index").coerceIn(0, items.lastIndex), o.optLong("position"))
+        // A child's profile never carries on a podcast or station from before kids mode was turned on.
+        if (items.isEmpty() || (app.homeplay.data.People.kidsMode && items.any { it.mediaMetadata.extras?.getString(Items.KIND) in setOf("podcast", "radio") })) null else Saved(items, o.optInt("index").coerceIn(0, items.lastIndex), o.optLong("position"))
     }.getOrNull()
 
     private fun toJson(item: MediaItem): JSONObject {
