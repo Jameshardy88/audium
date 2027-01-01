@@ -69,14 +69,19 @@ object CarLibrary {
         return saved.ifEmpty { null } ?: Abs.libraries(type).firstOrNull()?.id
     }
 
+    /** Podcasts and radio, which a child's profile leaves out. */
+    private fun offLimits(id: String) = app.homeplay.data.People.kidsMode &&
+        (id == MORE || id == SHOWS || id == RADIO || id.startsWith("one-show:") || id.startsWith("car-ep:") || id.startsWith("radio:"))
+
     suspend fun children(ctx: Context, parentId: String): List<MediaItem> = when {
+        offLimits(parentId) -> emptyList()
         parentId == ROOT -> buildList {
             if (Prefs.absConfigured) {
                 add(folder(CONTINUE, "Continue"))
                 add(folder(BOOKS, "Books"))
             }
             if (Prefs.ndConfigured) add(folder(MUSIC, "Music"))
-            add(if (Prefs.absConfigured) folder(MORE, "Podcasts & Radio") else folder(RADIO, "Radio"))
+            if (!app.homeplay.data.People.kidsMode) add(if (Prefs.absConfigured) folder(MORE, "Podcasts & Radio") else folder(RADIO, "Radio"))
         }
 
         parentId == BOOKS -> buildList {
@@ -116,7 +121,7 @@ object CarLibrary {
         }
 
         parentId == CONTINUE -> buildList {
-            for (type in listOf("book", "podcast")) {
+            for (type in if (app.homeplay.data.People.kidsMode) listOf("book") else listOf("book", "podcast")) {
                 val lib = runCatching { libraryId(type) }.getOrNull() ?: continue
                 val shelf = runCatching { Abs.personalized(lib) }.getOrDefault(emptyList())
                     .firstOrNull { it.id == "continue-listening" } ?: continue
@@ -156,6 +161,7 @@ object CarLibrary {
 
     /** Turns something picked in the car into a full queue. */
     suspend fun plan(ctx: Context, mediaId: String): Playback.Plan? {
+        if (offLimits(mediaId)) return null
         val parts = mediaId.split(":")
         return when (parts[0]) {
             "car-book" -> Playback.resumePlan(ctx, parts[1])

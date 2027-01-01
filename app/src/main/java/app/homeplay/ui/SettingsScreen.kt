@@ -117,6 +117,7 @@ private val sections = listOf(
 @Composable
 fun SettingsScreen() {
     val nav = LocalNav.current
+    val sections = if (app.homeplay.data.People.kidsMode) sections.filter { it.id in KID_SETTINGS } else sections
     ScreenScaffold(title = "Settings") {
         item {
             Spacer(Modifier.height(8.dp))
@@ -506,7 +507,7 @@ private fun AboutPage() {
 // ---------------------------------------------------------------- building blocks
 
 @Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+internal fun Divider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
 /** A small ⓘ that shows a longer explanation when tapped. */
 @Composable
@@ -531,7 +532,7 @@ private fun Details(text: String) {
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, info: String? = null, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, info: String? = null, onChange: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -547,7 +548,7 @@ private fun SwitchRow(label: String, checked: Boolean, info: String? = null, onC
 }
 
 @Composable
-private fun NavRow(label: String, value: String, info: String? = null, busy: Boolean = false, onClick: () -> Unit) {
+internal fun NavRow(label: String, value: String, info: String? = null, busy: Boolean = false, onClick: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {

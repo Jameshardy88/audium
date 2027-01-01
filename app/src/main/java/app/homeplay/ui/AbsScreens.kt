@@ -316,9 +316,9 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
         val ctx = LocalContext.current
         val scope = rememberCoroutineScope()
         Column {
-            QuickLinks(listOf(
+            QuickLinks(listOfNotNull(
                 QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
-                QuickLink("Recommended", Icons.Filled.AutoAwesome) { nav.push(Screen.Recommended(libraryId)) },
+                if (app.homeplay.data.People.kidsMode) null else QuickLink("Recommended", Icons.Filled.AutoAwesome) { nav.push(Screen.Recommended(libraryId)) },
                 QuickLink("Series", Icons.Filled.AutoStories) { nav.push(Screen.SeriesList(libraryId)) },
                 QuickLink("Authors", Icons.Filled.Person) { nav.push(Screen.AuthorList(libraryId)) },
                 QuickLink("Collections", Icons.Filled.CollectionsBookmark) { nav.push(Screen.Collections(libraryId)) },
@@ -365,7 +365,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
                     }
                 }
                 if (i == 0) WantToReadShelf(libraryId)
-                if (i == 0) BooksToGetShelf(libraryId)
+                if (i == 0 && !app.homeplay.data.People.kidsMode) BooksToGetShelf(libraryId)
                 if (i == 0 && offline.isNotEmpty()) {
                     ShelfHeader("On This Phone")
                     TileRow(offline) { BookTile(it, showPlay = true) }
@@ -547,7 +547,7 @@ fun SeriesScreen(libraryId: String, series: AbsSeries) {
                     books.forEachIndexed { i, b ->
                         BookListRow(b, number = b.series.substringAfterLast('#', "").trim().ifEmpty { "${i + 1}" }, first = i == 0, last = i == books.lastIndex, isNext = b.id == next?.id)
                     }
-                    MissingFromSeries(series, books)
+                    if (!app.homeplay.data.People.kidsMode) MissingFromSeries(series, books)
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -747,7 +747,7 @@ fun AuthorScreen(libraryId: String, author: AbsAuthor) {
                         ShelfHeader(if (bySeries.isEmpty()) "Books" else "Other Books")
                         others.chunked(cols).forEach { row -> BookGridRow(row, cols) }
                     }
-                    MissingByAuthor(author, list)
+                    if (!app.homeplay.data.People.kidsMode) MissingByAuthor(author, list)
                     Spacer(Modifier.height(24.dp))
                 }
             }

@@ -139,7 +139,7 @@ private val roots = listOf(Screen.Home, Screen.MusicHome, Screen.BooksHome, Scre
 @Composable
 internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
     var tab by rememberSaveable {
-        mutableIntStateOf(if (Prefs.startOnHome) 0 else Prefs.lastTab.coerceIn(0, 4))
+        mutableIntStateOf(if (Prefs.startOnHome) 0 else Prefs.lastTab.coerceIn(0, if (app.homeplay.data.People.kidsMode) 2 else 4))
     }
     val stacks = remember { roots.map { mutableStateListOf<Screen>(it) } }
     var nowPlaying by remember { mutableStateOf(false) }
@@ -186,7 +186,7 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
         Triple("Books", Icons.Filled.AutoStories, 2),
         Triple("Podcasts", Icons.Filled.Podcasts, 3),
         Triple("Radio", Icons.Filled.Radio, 4),
-    )
+    ).filter { !app.homeplay.ui.offLimits(roots[it.third]) || !app.homeplay.data.People.kidsMode }
 
     val wide = app.homeplay.ui.isWide()
     val pickTab: (Int) -> Unit = { i ->
@@ -210,7 +210,7 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
             bottomBar = {
                 Column {
                     app.homeplay.ui.ServerBanner(onOpenSettings = { stack.add(Screen.SettingsPage("servers")) })
-                    app.homeplay.ui.UpdateBanner()
+                    if (!app.homeplay.data.People.kidsMode) app.homeplay.ui.UpdateBanner()
                     MiniPlayer(onOpen = { coverFlies = Travel.book(Travel.MINI, Travel.FULL); nowPlaying = true }, player = player)
                     if (wide) Spacer(Modifier.navigationBarsPadding())
                     else app.homeplay.ui.GlassTabBar(tabSpecs, selected = tab, onSelect = pickTab)
@@ -264,6 +264,10 @@ private fun hasHeader(s: Screen) = s is Screen.AlbumPage || s is Screen.Playlist
 
 @Composable
 private fun ScreenContent(screen: Screen) {
+    if (app.homeplay.data.People.kidsMode && app.homeplay.ui.offLimits(screen)) {
+        app.homeplay.ui.ScreenScaffold(title = "Ask a grown-up") { item { app.homeplay.ui.Message("This page isn't part of your profile.") } }
+        return
+    }
     when (screen) {
         Screen.MusicHome -> MusicHome()
         Screen.BooksHome -> BooksHome()

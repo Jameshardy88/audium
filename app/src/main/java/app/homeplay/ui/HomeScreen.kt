@@ -93,7 +93,7 @@ suspend fun loadHome(ctx: android.content.Context): HomeData = coroutineScope {
         else Prefs.bookLibraryId.ifEmpty { null } ?: runCatching { Abs.libraries("book").firstOrNull()?.id }.getOrNull()
     }
     val podLib = async {
-        if (!Prefs.absConfigured) null
+        if (!Prefs.absConfigured || app.homeplay.data.People.kidsMode) null
         else Prefs.podcastLibraryId.ifEmpty { null } ?: runCatching { Abs.libraries("podcast").firstOrNull()?.id }.getOrNull()
     }
     val progress = async { if (Prefs.absConfigured) runCatching { Abs.refreshProgress() }.getOrNull() else null }
@@ -110,13 +110,13 @@ suspend fun loadHome(ctx: android.content.Context): HomeData = coroutineScope {
     HomeData(
         book = reading.firstOrNull(),
         books = reading,
-        upNext = runCatching { UpNext.entries().firstOrNull() }.getOrNull(),
+        upNext = if (app.homeplay.data.People.kidsMode) null else runCatching { UpNext.entries().firstOrNull() }.getOrNull(),
         episodes = fresh,
         podcastLibrary = podLib.await().orEmpty(),
         mixes = mixes.await(),
         rediscover = random.await(),
-        station = Playback.lastStation(),
-        order = HomeOrder.compute(p),
+        station = if (app.homeplay.data.People.kidsMode) null else Playback.lastStation(),
+        order = HomeOrder.compute(if (app.homeplay.data.People.kidsMode) p.filter { it.kind == "book" || it.kind == "music" } else p),
         goal = if (Prefs.dailyGoal > 0) Goal.week(p) else null,
         weekSeconds = p.filter { it.started >= weekStart }.sumOf { it.seconds },
     )
