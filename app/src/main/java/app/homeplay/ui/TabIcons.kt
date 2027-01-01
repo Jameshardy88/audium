@@ -28,6 +28,12 @@ private fun ImageVector.Builder.solid(path: String) {
     addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
 }
 
+/** The solid open book: the chosen Books tab, and the Series button on the Books page. */
+val OpenBook: ImageVector = tabIcon("BooksChosen") {
+    solid("M10.9 7.1C9 5.7 6.9 5.1 4.5 5A1 1 0 0 0 3.5 6v11a1 1 0 0 0 1 1c2.5 0.1 4.6 0.6 6.4 1.9zM13.1 7.1C15 5.7 17.1 5.1 19.5 5A1 1 0 0 1 20.5 6v11a1 1 0 0 1-1 1c-2.5 0.1-4.6 0.6-6.4 1.9z")
+    line("M10.9 7.1C9 5.7 6.9 5.1 4.5 5A1 1 0 0 0 3.5 6v11a1 1 0 0 0 1 1c2.5 0.1 4.6 0.6 6.4 1.9zM13.1 7.1C15 5.7 17.1 5.1 19.5 5A1 1 0 0 1 20.5 6v11a1 1 0 0 1-1 1c-2.5 0.1-4.6 0.6-6.4 1.9z", 1.2f)
+}
+
 /** The five tabs, in order. */
 val AudiumTabs: List<TabSpec> = listOf(
     TabSpec(
@@ -55,10 +61,7 @@ val AudiumTabs: List<TabSpec> = listOf(
         tabIcon("Books") {
             line("M12 7c-1.8-1.4-4.2-2-7.5-2A1 1 0 0 0 3.5 6v11a1 1 0 0 0 1 1c3.3 0 5.7 0.6 7.5 2 1.8-1.4 4.2-2 7.5-2a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1C16.2 5 13.8 5.6 12 7zM12 7v13")
         },
-        tabIcon("BooksChosen") {
-            solid("M10.9 7.1C9 5.7 6.9 5.1 4.5 5A1 1 0 0 0 3.5 6v11a1 1 0 0 0 1 1c2.5 0.1 4.6 0.6 6.4 1.9zM13.1 7.1C15 5.7 17.1 5.1 19.5 5A1 1 0 0 1 20.5 6v11a1 1 0 0 1-1 1c-2.5 0.1-4.6 0.6-6.4 1.9z")
-            line("M10.9 7.1C9 5.7 6.9 5.1 4.5 5A1 1 0 0 0 3.5 6v11a1 1 0 0 0 1 1c2.5 0.1 4.6 0.6 6.4 1.9zM13.1 7.1C15 5.7 17.1 5.1 19.5 5A1 1 0 0 1 20.5 6v11a1 1 0 0 1-1 1c-2.5 0.1-4.6 0.6-6.4 1.9z", 1.2f)
-        },
+        OpenBook,
     ),
     TabSpec(
         "Podcasts",
