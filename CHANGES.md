@@ -1,4 +1,3 @@
-- New icons along the bottom: a matching set drawn for Audium, with a simple open book for Books and a microphone for Podcasts.
-- The tab you are on now fills in, so it is easier to see where you are.
-- The big cover on the player leans under your finger like a record sleeve, with light sliding across it. Swiping to skip and pulling down to close work as before.
-- Pull down on an artist or author page and their photo stretches, then springs back.
+- The plain black menus now have a soft Audium green glow behind them. It drifts while something plays, settles when you pause, and moves slower than the page as you scroll.
+- Settings, lists and other pages for reading get a fainter glow that stays still.
+- It stays still if you have animations turned off on your phone.

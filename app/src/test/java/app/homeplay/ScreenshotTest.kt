@@ -434,6 +434,36 @@ abstract class ScreenshotTest(private val shard: Int) {
         org.junit.Assert.assertTrue(closed)
     }
 
+    /** A tab's own page, as it looks with nothing to go back to. */
+    private fun tab(name: String, content: @Composable () -> Unit) = shot(name) { CompositionLocalProvider(LocalNav provides Nav({}, {}, false)) { content() } }
+    @Test fun glowHome() = tab("glow_home") { app.homeplay.ui.HomeScreen(app.homeplay.ui.HomeData(books = books)) }
+
+    @Test fun glowDriftsOnlyWhilePlaying() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.playWhenReady = true
+        rule.mainClock.autoAdvance = false
+        rule.setContent { app.homeplay.ui.Drift(player) }
+        fun drift(ms: Long): Float { val was = app.homeplay.ui.GlowClock.time; step(16, (ms / 16).toInt()); return app.homeplay.ui.GlowClock.time - was }
+        drift(1500)
+        val moved = drift(1000)
+        org.junit.Assert.assertTrue("moved $moved", moved in 0.6f..1.2f)
+        rule.runOnUiThread { player.playWhenReady = false }
+        drift(3500)
+        org.junit.Assert.assertEquals(0f, drift(500), 0.001f)
+        app.homeplay.ui.GlowClock.time = 4f
+    }
+
+    @Test fun glowMoves() {
+        app.homeplay.ui.GlowClock.time = 4f
+        tab("glow_0") { MusicHome() }
+        for (i in 1..2) { app.homeplay.ui.GlowClock.time += 4f; step(50, 2); picture("glow_$i") }
+        rule.onRoot().performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -90f), 16) }; up() }
+        step(100, 8); picture("glow_scrolled")
+        app.homeplay.ui.GlowClock.time = 4f
+    }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_glow() = tab("light_glow") { MusicHome() }
+    @Test @Config(qualifiers = "w860dp-h400dp-night-xhdpi") fun glowSideways() = tab("glow_sideways") { MusicHome() }
+
     @Test fun authorStretch() {
         person("au4", "Andy Weir", "author_stretch")
         rule.onRoot().performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, 45f), 16) } }

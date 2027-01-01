@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -308,6 +309,7 @@ fun ScreenScaffold(
             else state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 420
         }
     }
+    val meter = remember { ScrollMeter() }
     val barAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "bar")
     val bg = MaterialTheme.colorScheme.background
     val pageAnim = remember { PageAnim(if (Travel.booked != null) 0L else android.os.SystemClock.uptimeMillis()) }
@@ -325,8 +327,11 @@ fun ScreenScaffold(
     if (refresh.refreshing) androidx.compose.runtime.LaunchedEffect(refresh.tick) { delay(20_000); refresh.refreshing = false }
     Box(
         Modifier.fillMaxSize().background(bg)
-            .pullToRefresh(refresh.refreshing, pull, enabled = refresh.loaders > 0, onRefresh = refresh::start),
+            .pullToRefresh(refresh.refreshing, pull, enabled = refresh.loaders > 0, onRefresh = refresh::start)
+            .nestedScroll(meter),
     ) {
+        // Pages with a picture at the top bring their own colour. The rest get a soft glow.
+        if (largeTitle) MenuGlow(quiet = nav.canPop, scroll = meter)
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (largeTitle) {
                 item(key = "__title") {
