@@ -5,3 +5,4 @@
 - Make playlists in Audium: start a new one, add songs, albums or mixes, and change the order, name or songs with Edit playlist.
 - Artist and author pages have a short biography, when your servers have one.
 - Press and hold the Audium icon for Resume book, Shuffle music and Search.
+- Photos on artist and author pages no longer bend. The photo is now a flat picture that tilts and drifts slowly as one piece, so faces keep their shape.
