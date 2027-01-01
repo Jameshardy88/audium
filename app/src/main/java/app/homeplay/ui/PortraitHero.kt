@@ -1,6 +1,7 @@
 package app.homeplay.ui
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -55,7 +56,7 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.exp
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -76,7 +77,7 @@ fun portraitBarAfter(): Dp = portraitHeight() - 60.dp
 
 /**
  * Top of a person's page: their photo from edge to edge, going soft and then melting into the
- * page, with their name over the bottom of it. The photo turns gently from side to side, and
+ * page, with their name over the bottom of it. The photo is a flat card that tilts slowly from side to side, and
  * moves slower than the page as you scroll. Pulling down stretches it. With no photo, their initials take its place.
  */
 @Composable
@@ -117,10 +118,10 @@ fun PortraitHero(
             when (picture) {
                 is Portrait.Photo -> {
                     val scroll = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset * 0.35f else 0f }
-                    val soft = remember(picture) { BendingPhoto(picture.soft) }
-                    val sharp = remember(picture) { BendingPhoto(picture.sharp) }
-                    Box(Modifier.fillMaxSize().melt({ shown }, wide, 0.58f to 1f, 0.82f to 0.36f, 1f to 0f).drawBend(soft, sway, scroll))
-                    Box(Modifier.fillMaxSize().melt({ shown }, wide, 0.52f to 1f, 0.80f to 0f).drawBend(sharp, sway, scroll))
+                    val soft = remember(picture) { CardPhoto(picture.soft) }
+                    val sharp = remember(picture) { CardPhoto(picture.sharp) }
+                    Box(Modifier.fillMaxSize().melt({ shown }, wide, 0.58f to 1f, 0.82f to 0.36f, 1f to 0f).drawCard(soft, sway, scroll))
+                    Box(Modifier.fillMaxSize().melt({ shown }, wide, 0.52f to 1f, 0.80f to 0f).drawCard(sharp, sway, scroll))
                 }
                 Portrait.None -> Box(
                     Modifier.fillMaxSize().melt({ 1f }, wide, 0.50f to 1f, 0.82f to 0.25f, 1f to 0f),
@@ -180,7 +181,7 @@ private fun Modifier.melt(shown: () -> Float, wide: Boolean, vararg stops: Pair<
     }
 }
 
-private fun Modifier.drawBend(photo: BendingPhoto, sway: State<Float>, scroll: () -> Float) =
+private fun Modifier.drawCard(photo: CardPhoto, sway: State<Float>, scroll: () -> Float) =
     drawWithContent { with(photo) { draw(swayX(sway.value), swayY(sway.value), scroll()) } }
 
 // ---------------------------------------------------------------- the turning
@@ -193,7 +194,7 @@ private fun Modifier.drawBend(photo: BendingPhoto, sway: State<Float>, scroll: (
 private fun rememberSway(moving: Boolean): State<Float> {
     if (!moving) return remember { mutableFloatStateOf(0f) }
     return rememberInfiniteTransition(label = "sway")
-        .animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(20_000, easing = LinearEasing)), label = "sway")
+        .animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(28_000, easing = LinearEasing)), label = "sway")
 }
 
 // Two turns per round, with a slower drift mixed in so it doesn't feel like a pendulum.
@@ -201,45 +202,43 @@ private fun swayX(p: Float) = 0.8f * sin(2 * p) + 0.2f * sin(p)
 private fun swayY(p: Float) = 0.35f * sin(3 * p)
 
 /**
- * Draws a photo on a stretchy sheet. The middle, where the face is, leans one way while the
- * edges lean slightly the other way, which reads as the person turning in front of their background.
+ * Where the four corners of the photo land, as x and y pairs: top left, top right, bottom right, bottom left.
+ * The photo is one flat card, tilted a little and moved a little. Only its corners are worked out,
+ * so nothing within the picture, such as a face, can change shape on its own.
  */
-private class BendingPhoto(private val bmp: Bitmap) {
+internal fun cardCorners(frameW: Float, frameH: Float, photoW: Float, photoH: Float, x: Float, y: Float): FloatArray {
+    // Slightly too big for its frame, so moving never shows an edge.
+    val scale = max(frameW / photoW, frameH / photoH) * 1.12f
+    val w = photoW * scale
+    val h = photoH * scale
+    // Faces sit in the upper part of a photo, so crop more off the bottom than the top.
+    val midX = frameW / 2 + frameW * 0.02f * x
+    val midY = (frameH - h) * 0.35f + h / 2 + frameH * 0.008f * y
+    val yaw = Math.toRadians(6.0 * x).toFloat()
+    val pitch = Math.toRadians(2.0 * y).toFloat()
+    val eye = frameW * 3f
+    val out = FloatArray(8)
+    listOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1).forEachIndexed { i, (sx, sy) ->
+        val px = sx * w / 2
+        val py = sy * h / 2
+        val depth = px * sin(yaw) + py * sin(pitch)
+        val near = eye / (eye + depth)
+        out[i * 2] = midX + px * cos(yaw) * near
+        out[i * 2 + 1] = midY + py * cos(pitch) * near
+    }
+    return out
+}
+
+/** Draws a photo as a flat card, moving as one piece. */
+private class CardPhoto(private val bmp: Bitmap) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val points = FloatArray((N + 1) * (N + 1) * 2)
+    private val matrix = Matrix()
+    private val own = floatArrayOf(0f, 0f, bmp.width.toFloat(), 0f, bmp.width.toFloat(), bmp.height.toFloat(), 0f, bmp.height.toFloat())
 
     fun DrawScope.draw(x: Float, y: Float, scroll: Float) {
-        // Slightly too big for its frame, so leaning never shows an edge.
-        val scale = max(size.width / bmp.width, size.height / bmp.height) * 1.07f
-        val w = bmp.width * scale
-        val h = bmp.height * scale
-        val left = (size.width - w) / 2
-        // Faces sit in the upper part of a photo, so crop more off the bottom than the top.
-        val top = (size.height - h) * 0.3f + scroll
-        val reach = size.width * 0.05f
-        var i = 0
-        for (row in 0..N) for (col in 0..N) {
-            val lean = depth[row * (N + 1) + col] - 0.4f
-            points[i++] = left + w * col / N + reach * x * lean
-            points[i++] = top + h * row / N + reach * y * lean
-        }
-        drawIntoCanvas { it.nativeCanvas.drawBitmapMesh(bmp, N, N, points, 0, null, 0, paint) }
-    }
-
-    private companion object {
-        const val N = 20
-
-        /** How near each part of the photo is: 1 at the face, a bit less at the shoulders, 0 at the edges. */
-        val depth = FloatArray((N + 1) * (N + 1)) { i ->
-            val u = (i % (N + 1)).toFloat() / N
-            val v = (i / (N + 1)).toFloat() / N
-            fun mound(cx: Float, cy: Float, rx: Float, ry: Float): Float {
-                val dx = (u - cx) / rx
-                val dy = (v - cy) / ry
-                return exp(-(dx * dx + dy * dy))
-            }
-            1f - (1f - mound(0.5f, 0.4f, 0.27f, 0.32f)) * (1f - 0.7f * mound(0.5f, 1f, 0.42f, 0.35f))
-        }
+        matrix.setPolyToPoly(own, 0, cardCorners(size.width, size.height, bmp.width.toFloat(), bmp.height.toFloat(), x, y), 0, 4)
+        matrix.postTranslate(0f, scroll)
+        drawIntoCanvas { it.nativeCanvas.drawBitmap(bmp, matrix, paint) }
     }
 }
 

@@ -118,7 +118,7 @@ abstract class ScreenshotTest(private val shard: Int) {
         return bmp
     }
 
-    /** A made-up person in front of a striped wall, so the bend in the photo is easy to see. */
+    /** A made-up person in front of a striped wall, so any change in its shape is easy to see. */
     private fun portrait(): Bitmap {
         val bmp = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -308,7 +308,7 @@ abstract class ScreenshotTest(private val shard: Int) {
     @Test @Config(qualifiers = "w800dp-h1280dp-night-xhdpi") fun authorTablet() = person("au4", "Andy Weir", "author_tablet")
     @Test fun authorTurning() {
         person("au4", "Andy Weir", "author_turn_0")
-        for (i in 1..3) { step(1900, 4 / 2); picture("author_turn_$i") }
+        for (i in 1..3) { step(1750, 2); picture("author_turn_$i") }
     }
 
     private fun shop(asin: String, title: String, author: String, series: String = "", n: String = "", date: String = "2015-01-01") = app.homeplay.data.ShopBook(

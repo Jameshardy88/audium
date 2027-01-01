@@ -1,3 +1,1 @@
-- The plain black menus now have a soft Audium green glow behind them. It drifts while something plays, settles when you pause, and moves slower than the page as you scroll.
-- Settings, lists and other pages for reading get a fainter glow that stays still.
-- It stays still if you have animations turned off on your phone.
+- Photos on artist and author pages no longer bend. The photo is now a flat picture that tilts and drifts slowly as one piece, so faces keep their shape.
