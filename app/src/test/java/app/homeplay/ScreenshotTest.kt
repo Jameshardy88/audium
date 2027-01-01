@@ -271,6 +271,32 @@ abstract class ScreenshotTest(private val shard: Int) {
         app.homeplay.data.Abs.progress = emptyMap()
     }
 
+    private fun shop(asin: String, title: String, author: String, series: String = "", n: String = "", date: String = "2015-01-01") = app.homeplay.data.ShopBook(
+        asin, title, "", listOf(author), series, n, "http://x/$asin.jpg", "https://x/$asin", date, 1335, 4.6, 5000, emptySet(), emptySet())
+
+    private fun seedPicks() {
+        fun pick(b: app.homeplay.data.ShopBook, why: String, on: Boolean = true, known: Boolean = false) = app.homeplay.data.BookPicks.Pick(b, why, on, known)
+        LoadCache.put("picks-me-lib1", app.homeplay.data.BookPicks.Result(1, listOf("b2"), listOf(
+            pick(shop("P1", "The Lies of Locke Lamora", "Scott Lynch", "Gentleman Bastard Sequence", "1"), "The Way of Kings"),
+            pick(shop("P2", "The Name of the Wind", "Patrick Rothfuss", "Kingkiller Chronicle", "1"), "The Way of Kings"),
+            pick(shop("P3", "Battle Mage", "Peter A. Flannery"), "The Hobbit", on = false),
+            pick(shop("P4", "Skyward", "Brandon Sanderson", "The Skyward Series", "1"), "The Way of Kings", known = true),
+        )))
+    }
+
+    @Test @Config(qualifiers = "w400dp-h1500dp-night-xxhdpi") fun recommended() { seedPicks(); shot("recommended") { app.homeplay.ui.RecommendedScreen("lib1") } }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_recommended() { seedPicks(); shot("light_recommended") { app.homeplay.ui.RecommendedScreen("lib1") } }
+
+    @Test @Config(qualifiers = "w400dp-h1900dp-night-xxhdpi") fun authorMissing() {
+        val au = app.homeplay.data.AbsAuthor("au9", "Robin Hobb", 1)
+        val mine = listOf(AbsItem("r1", "Assassin's Apprentice", "Robin Hobb", 60000.0, false, "Farseer #1", "lib1"))
+        LoadCache.put("author-au9", mine)
+        val found = listOf(shop("R2", "Royal Assassin", "Robin Hobb", "The Farseer Trilogy", "2"), shop("R3", "Assassin's Quest", "Robin Hobb", "The Farseer Trilogy", "3"),
+            shop("R4", "A Lone Book", "Robin Hobb"), shop("R5", "A Coming Book", "Robin Hobb", date = "2099-03-04"))
+        app.homeplay.data.Shop.file("authors", "au9").writeText(org.json.JSONObject().put("at", 1).put("books", org.json.JSONArray(found.map(app.homeplay.data.Shop::toJson))).toString())
+        shot("author_missing") { app.homeplay.ui.AuthorScreen("lib1", au) }
+    }
+
     @Test fun albumPage() = shot("4_album_page") { AlbumScreen(albums[0]) }
 
     @Test fun podcastsHome() = shot("5_podcasts_home") { PodcastsHome() }

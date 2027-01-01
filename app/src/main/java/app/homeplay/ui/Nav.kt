@@ -51,6 +51,7 @@ sealed interface Screen {
     data class SeriesPage(val libraryId: String, val series: AbsSeries) : Screen
     data class AuthorList(val libraryId: String) : Screen
     data class AuthorPage(val libraryId: String, val author: AbsAuthor) : Screen
+    data class Recommended(val libraryId: String) : Screen
     data class BookPage(val item: AbsItem) : Screen
     data class PodcastPage(val item: AbsItem) : Screen
 }

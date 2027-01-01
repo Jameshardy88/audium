@@ -1,7 +1,2 @@
-- Sleep timer: "Chapter end" now follows the book itself, so changing speed, pausing or skipping no longer makes it stop in the wrong place. You can also choose 2 or 3 chapters.
-- Undo: after any jump in a book or podcast, a "Back to" button takes you to where you were.
-- Where You've Been: the clock button in the player lists what you listened to, day by day. Tap a time to go back to it.
-- Home screen widget: what's on, with play, back and forward. Resize it for different layouts.
-- Android Auto: browse your books by series, author, collection and more, plus your podcasts.
-- Collections: see and edit your Audiobookshelf collections and playlists. Press and hold a book to add it to one.
-- Series pages can now find books you don't have and ones that are coming soon.
+- Recommended: on the Books tab, books and series you don't have, picked from what you're listening to and finished lately. Each person gets their own. Mark any as not for me and it won't come back.
+- Author pages can now find everything else an author has written, including books on the way.

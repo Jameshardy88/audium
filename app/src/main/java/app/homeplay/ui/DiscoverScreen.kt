@@ -221,7 +221,7 @@ fun DiscoverScreen(preview: Discover.Data? = null) {
 }
 
 @Composable
-private fun SmallHeading(text: String) = Text(
+internal fun SmallHeading(text: String) = Text(
     text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, letterSpacing = 0.12.em,
     modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 6.dp),
 )
@@ -268,7 +268,7 @@ private fun TrialCard(t: Discover.Trial, busy: Boolean, onPlay: () -> Unit, onKe
 }
 
 @Composable
-private fun TrialButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean, onClick: () -> Unit, modifier: Modifier) {
+internal fun TrialButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
         onClick = onClick, shape = RoundedCornerShape(50), interactionSource = source,

@@ -66,7 +66,7 @@ object MissingBooks {
         return null
     }
 
-    private fun relationships(shop: String, asin: String): List<JSONObject> =
+    internal fun relationships(shop: String, asin: String): List<JSONObject> =
         get("$shop/1.0/catalog/products/$asin?response_groups=relationships").optJSONObject("product")?.optJSONArray("relationships")?.objects().orEmpty()
 
     private fun details(shop: String, numbers: Map<String, String>): List<Book> {
@@ -88,17 +88,17 @@ object MissingBooks {
         }.sortedBy { it.release }.distinctBy { it.number.toDouble() }.sortedBy { it.number.toDouble() }
     }
 
-    private fun get(url: String): JSONObject =
+    internal fun get(url: String): JSONObject =
         Net.client.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { r ->
             if (r.code == 404) return JSONObject()
             if (!r.isSuccessful) throw IOException("Audible error ${r.code}")
             JSONObject(r.body?.string().orEmpty())
         }
 
-    private fun plain(s: String) = s.lowercase().removePrefix("the ").removeSuffix(" series").replace(Regex("[^\\p{L}\\p{N}]"), "")
+    internal fun plain(s: String) = s.lowercase().removePrefix("the ").removeSuffix(" series").replace(Regex("[^\\p{L}\\p{N}]"), "")
 
     /** A book's title without its subtitle or notes such as (Unabridged). */
-    private fun title(s: String) = plain(s.substringBefore(':').substringBefore('('))
+    internal fun title(s: String) = plain(s.substringBefore(':').substringBefore('('))
 
     internal fun owns(owned: List<AbsItem>, series: String, number: String, name: String): Boolean {
         val n = number.toDoubleOrNull()

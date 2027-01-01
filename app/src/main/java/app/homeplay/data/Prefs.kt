@@ -261,6 +261,11 @@ object Prefs {
         get() = str("wantToRead")
         set(v) = put("wantToRead", v)
 
+    /** Recommended books you've said aren't for you. Each Audiobookshelf user has their own list. */
+    var booksNotForMe: String
+        get() = str("booksNotForMe:$absUser").ifEmpty { "[]" }
+        set(v) = put("booksNotForMe:$absUser", v)
+
     // ---------- Backup
 
     /** Every setting, ready to save to a file. Download bookkeeping is left out as it only applies to this phone. */

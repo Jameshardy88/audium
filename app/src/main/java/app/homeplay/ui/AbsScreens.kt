@@ -1,6 +1,7 @@
 package app.homeplay.ui
 
 import app.homeplay.data.MissingBooks
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.tween
@@ -317,6 +318,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
         Column {
             QuickLinks(listOf(
                 QuickLink("All Books", Icons.AutoMirrored.Filled.LibraryBooks) { nav.push(Screen.BookGrid("All Books", libraryId, null, "media.metadata.title", false)) },
+                QuickLink("Recommended", Icons.Filled.AutoAwesome) { nav.push(Screen.Recommended(libraryId)) },
                 QuickLink("Series", Icons.Filled.AutoStories) { nav.push(Screen.SeriesList(libraryId)) },
                 QuickLink("Authors", Icons.Filled.Person) { nav.push(Screen.AuthorList(libraryId)) },
                 QuickLink("Collections", Icons.Filled.CollectionsBookmark) { nav.push(Screen.Collections(libraryId)) },
@@ -363,6 +365,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
                     }
                 }
                 if (i == 0) WantToReadShelf(libraryId)
+                if (i == 0) BooksToGetShelf(libraryId)
                 if (i == 0 && offline.isNotEmpty()) {
                     ShelfHeader("On This Phone")
                     TileRow(offline) { BookTile(it, showPlay = true) }
@@ -743,6 +746,7 @@ fun AuthorScreen(libraryId: String, author: AbsAuthor) {
                         ShelfHeader(if (bySeries.isEmpty()) "Books" else "Other Books")
                         others.chunked(cols).forEach { row -> BookGridRow(row, cols) }
                     }
+                    MissingByAuthor(author, list)
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -1053,6 +1057,8 @@ private fun MoreByAuthor(d: AbsDetail) {
                 ShelfHeader("More by ${author.name}") { nav.push(Screen.AuthorPage(libId, author)) }
                 TileRow(books.take(12)) { BookTile(it) }
             }
+        } else if (author != null) {
+            PillButton("Find more by ${author.name}", onClick = { nav.push(Screen.AuthorPage(libId, author)) }, icon = Icons.Filled.Search, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
         }
     }
 }

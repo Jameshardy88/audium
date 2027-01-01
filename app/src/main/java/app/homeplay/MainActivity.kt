@@ -299,6 +299,7 @@ private fun ScreenContent(screen: Screen) {
         is Screen.SeriesPage -> SeriesScreen(screen.libraryId, screen.series)
         is Screen.AuthorList -> AuthorListScreen(screen.libraryId)
         is Screen.AuthorPage -> AuthorScreen(screen.libraryId, screen.author)
+        is Screen.Recommended -> app.homeplay.ui.RecommendedScreen(screen.libraryId)
         is Screen.BookPage -> BookScreen(screen.item)
         is Screen.PodcastPage -> PodcastScreen(screen.item)
     }
