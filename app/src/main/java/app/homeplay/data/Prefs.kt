@@ -18,6 +18,9 @@ object Prefs {
     private fun bool(key: String, default: Boolean) = sp.getBoolean(key, default)
     private fun putBool(key: String, v: Boolean) = sp.edit().putBoolean(key, v).apply()
 
+    /** Makes sure every change so far is really on the phone. Used just before Audium restarts. */
+    fun flush() { sp.edit().commit() }
+
     private fun str(key: String): String = sp.getString(key, "") ?: ""
     private fun put(key: String, value: String) = sp.edit().putString(key, value).apply()
 

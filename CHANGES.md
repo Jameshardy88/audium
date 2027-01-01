@@ -1,2 +1,2 @@
-- Recommended: on the Books tab, books and series you don't have, picked from what you're listening to and finished lately. Each person gets their own. Mark any as not for me and it won't come back.
-- Author pages can now find everything else an author has written, including books on the way.
+- Share one phone with the family: add people in Settings, People, then tap the circle at the top of Home to switch. No password needed to switch.
+- Everyone has their own books, music, places, downloads and settings. Yours stay exactly as they are.

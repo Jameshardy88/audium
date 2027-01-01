@@ -141,6 +141,7 @@ fun HomeScreen(preview: HomeData? = null, previewLast: LastPlayed? = null) {
             IconButton(onClick = { nav.push(Screen.Stats("all")) }) { Icon(Icons.Filled.BarChart, "Listening stats", tint = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = { nav.push(Screen.SearchAll) }) { Icon(Icons.Filled.Search, "Search everything", tint = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.primary) }
+            PersonButton()
         },
     ) {
         item {

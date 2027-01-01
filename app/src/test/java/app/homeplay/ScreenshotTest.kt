@@ -303,6 +303,14 @@ abstract class ScreenshotTest(private val shard: Int) {
 
     @Test fun settings() = shot("6_settings") { SettingsScreen() }
 
+    private fun family() {
+        app.homeplay.data.People.all().forEach(app.homeplay.data.People::remove)
+        listOf("alex", "sam", "robin").forEach { app.homeplay.data.People.add(it, "x", app.homeplay.data.People.Check("", "")) }
+    }
+    @Test fun people() { family(); shot("people") { app.homeplay.ui.SettingsPageScreen("people") } }
+    @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_people() { family(); shot("light_people") { app.homeplay.ui.SettingsPageScreen("people") } }
+    @Test fun peopleHome() { family(); shot("people_home") { app.homeplay.ui.HomeScreen(app.homeplay.ui.HomeData(books = books)) } }
+
     @Test fun nowPlayingBook() {
         val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
         Playback.playBook(RuntimeEnvironment.getApplication(), detail, 0.0) // no controller: no-op, but caches details

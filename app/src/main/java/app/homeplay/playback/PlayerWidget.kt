@@ -47,8 +47,9 @@ class PlayerWidget : AppWidgetProvider() {
 
     companion object {
         const val INK = 0xFF1C1D22.toInt()
-        private fun stateFile(c: Context) = File(c.filesDir, "widget.json")
-        private fun coverFile(c: Context) = File(c.filesDir, "widget-cover.png")
+        // Android hands the widget a plain context, which doesn't know who is using Audium; the app's own one does.
+        private fun stateFile(c: Context) = File(c.applicationContext.filesDir, "widget.json")
+        private fun coverFile(c: Context) = File(c.applicationContext.filesDir, "widget-cover.png")
 
         private var shown: State? = null
         private var artJob: Job? = null

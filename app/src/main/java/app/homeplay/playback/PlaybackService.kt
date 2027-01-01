@@ -93,6 +93,8 @@ class PlaybackService : MediaLibraryService() {
     private var logTickAt = 0L
     private var logPausedAt = 0L
 
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.homeplay.data.PersonStorage(base))
+
     override fun onCreate() {
         super.onCreate()
         val cacheFactory = AppCache.dataSourceFactory(this)

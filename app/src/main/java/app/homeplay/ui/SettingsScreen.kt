@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +93,9 @@ private val sections = listOf(
             "Navidrome" to Prefs.ndConfigured,
         ).joinToString(" · ") { (n, ok) -> if (ok) "$n ✓" else "$n not set" }
     },
+    Section("people", "People", Icons.Filled.People) {
+        app.homeplay.data.People.all().let { all -> if (all.size == 1) "Share this phone with the family" else all.joinToString(", ") { it.name } }
+    },
     Section("appearance", "Appearance", Icons.Filled.Palette) { Appearance.labels[Appearance.mode.coerceIn(0, 2)] },
     Section("playback", "Playback", Icons.Filled.PlayCircle) { "Rewind, shuffle, lyrics" },
     Section("discover", "Discover", Icons.Filled.Explore) {
@@ -155,6 +159,7 @@ fun SettingsPageScreen(id: String) {
         item {
             when (sec.id) {
                 "servers" -> ServersPage()
+                "people" -> PeoplePage()
                 "appearance" -> AppearancePage()
                 "playback" -> PlaybackPage()
                 "discover" -> DiscoverSettingsPage()

@@ -101,6 +101,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.homeplay.data.PersonStorage(base))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

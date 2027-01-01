@@ -21,7 +21,7 @@ object AppCache {
 
     fun get(context: Context): SimpleCache = cache ?: synchronized(this) {
         cache ?: SimpleCache(
-            File(context.applicationContext.filesDir, "media-cache"),
+            File(app.homeplay.data.People.sharedFiles(), "media-cache"),
             LeastRecentlyUsedCacheEvictor(MAX_BYTES),
             StandaloneDatabaseProvider(context.applicationContext),
         ).also { cache = it }
