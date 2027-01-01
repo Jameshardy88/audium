@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import app.homeplay.data.UpNext
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AutoStories
@@ -97,6 +98,7 @@ import app.homeplay.data.AbsSeries
 import app.homeplay.data.Downloads
 import app.homeplay.data.Downloads.DlFile
 import app.homeplay.data.Downloads.DlState
+import app.homeplay.data.Pace
 import app.homeplay.data.Prefs
 import app.homeplay.data.ServerProgress
 import app.homeplay.playback.Playback
@@ -131,7 +133,7 @@ fun BookTile(item: AbsItem, width: Dp = 140.dp, showPlay: Boolean = false) {
     val p = Abs.progress[item.id]
     val sub = when {
         p?.isFinished == true -> "Finished"
-        p != null && p.progress > 0.005 && item.duration > 0 -> "${fmtLong(item.duration * (1 - p.progress))} left"
+        p != null && p.progress > 0.005 && item.duration > 0 -> timeLeft(item.duration * (1 - p.progress), item.id)
         else -> item.author
     }
     CoverTile(
@@ -153,7 +155,7 @@ internal fun EpisodeTile(ref: AbsEpisodeRef, showPlay: Boolean) {
     val p = Abs.progress[Abs.progressKey(ref.item.id, ref.episode.id)]
     val sub = when {
         p?.isFinished == true -> "Played"
-        p != null && p.progress > 0.005 && ref.episode.duration > 0 -> "${fmtLong(ref.episode.duration * (1 - p.progress))} left"
+        p != null && p.progress > 0.005 && ref.episode.duration > 0 -> timeLeft(ref.episode.duration * (1 - p.progress), ref.item.id, null)
         else -> ref.item.title
     }
     CoverTile(
@@ -337,7 +339,7 @@ private fun BooksLibraryBody(libraryId: String, offline: List<AbsItem>) {
                     title = current.title,
                     subtitle = current.author,
                     progress = frac,
-                    timeLeft = if (current.duration > 0) "${fmtLong(current.duration * (1 - frac))} left" else null,
+                    timeLeft = if (current.duration > 0) timeLeft(current.duration * (1 - frac), current.id) else null,
                     playLabel = "Resume",
                     onOpen = { nav.push(Screen.BookPage(current)) },
                     onPlay = { scope.resume(ctx, current.id) },
@@ -655,7 +657,7 @@ private fun BookListRow(b: AbsItem, number: String?, first: Boolean = false, las
             Text(
                 when {
                     done -> "Finished"
-                    going -> "${fmtLong(b.duration * (1 - p!!.progress))} left"
+                    going -> timeLeft(b.duration * (1 - p!!.progress), b.id)
                     else -> fmtLong(b.duration)
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -725,6 +727,7 @@ fun AuthorScreen(libraryId: String, author: AbsAuthor) {
             Loader("author-${author.id}", skeleton = Skeleton.GRID, load = { Abs.items(libraryId, Abs.filter("authors", author.id)) }) { list ->
                 Column {
                     AuthorHero(author, list, scroll)
+                    Loader("author-bio-${author.id}", load = { Abs.authorBio(author.id) }, error = { _, _ -> }, loading = {}) { Bio(it) }
                     // Books grouped by series, in reading order, then everything else.
                     val bySeries = list.filter { it.series.isNotEmpty() }
                         .groupBy { it.series.substringBefore(" #").trim() }
@@ -832,15 +835,19 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
     val current = if (started) d.chapters.indexOfLast { it.start <= resume } else -1
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         if (d.narrator.isNotEmpty()) {
-            Text("Narrated by ${d.narrator}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Narrators(d)
         }
-        if (d.item.series.isNotEmpty()) {
+        val places = d.inSeries.map { it to (it.name + if (it.number.isNotEmpty()) ", book ${it.number}" else "") }
+            .ifEmpty { if (d.item.series.isEmpty()) emptyList() else listOf(null to d.item.series.replace(" #", ", book ")) }
+        places.forEach { (series, label) ->
+            val open = series != null && d.item.libraryId.isNotEmpty()
             Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
                 Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = lime) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.clickable(enabled = open, onClickLabel = "Open the series") { nav.push(Screen.SeriesPage(d.item.libraryId, AbsSeries(series!!.id, series.name, emptyList()))) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.AutoMirrored.Filled.LibraryBooks, null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(d.item.series.replace(" #", ", book "), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (open) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -877,6 +884,11 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
         // Progress card
         if (started && total > 0) {
             val f = (resume / total).toFloat().coerceIn(0f, 1f)
+            val speed = Prefs.speedFor(id, d.narrator)
+            val usual by androidx.compose.runtime.produceState<Pace.Usual?>(null) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Pace.usual(app.homeplay.data.ListenLog.all()) }
+            }
+            val finish = usual?.let { Pace.finishDay((total - resume) / speed, it) }
             Column(
                 Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(22.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -886,7 +898,10 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("${(f * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em), color = lime)
                     Spacer(Modifier.width(10.dp))
-                    Text("${fmtLong(total - resume)} left", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 5.dp))
+                    Text(timeLeft(total - resume, id, d.narrator) + (if (kotlin.math.abs(speed - 1f) > 0.01f) " at ${speedLabel(speed)}" else ""), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 5.dp))
+                }
+                finish?.let {
+                    Text("At your usual pace, you'll finish ${Pace.say(it)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 2.dp))
                 }
                 d.chapters.getOrNull(current)?.let { ch ->
                     Text("You're on: ${ch.title.ifEmpty { "Chapter ${current + 1}" }}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -924,7 +939,7 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
             RoundAction(if (finished) Icons.Filled.Replay else Icons.Filled.TaskAlt, if (finished) "Unfinish" else "Finished", on = finished) {
                 scope.launch {
                     runCatching { Abs.setFinished(id, null, total, !finished) }
-                        .onSuccess { if (!finished && Prefs.autoDeleteBooks) Downloads.deleteItem(ctx, id) }
+                        .onSuccess { if (!finished) Finished.show(id); if (!finished && Prefs.autoDeleteBooks) Downloads.deleteItem(ctx, id) }
                         .onFailure { Toast.makeText(ctx, "Couldn't update: ${it.message}", Toast.LENGTH_LONG).show() }
                 }
             }
@@ -1015,6 +1030,31 @@ private fun BookBody(d: AbsDetail, fetched: ServerProgress?) {
     }
     MoreByAuthor(d)
     Spacer(Modifier.height(24.dp))
+}
+
+/** Who reads it. Each name opens everything else they've read. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Narrators(d: AbsDetail) {
+    val nav = LocalNav.current
+    val names = remember(d.narrator) { d.narrator.split(", ").map { it.trim() }.filter { it.isNotEmpty() } }
+    // A full cast can run to dozens.
+    var all by remember { mutableStateOf(false) }
+    val shown = if (all || names.size <= 4) names else names.take(3)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodyMedium
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        Text("Narrated by ", style = style, color = quiet, modifier = Modifier.padding(vertical = 8.dp))
+        shown.forEachIndexed { i, n ->
+            Text(
+                n + if (i < shown.lastIndex) ", " else "", style = style.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable(enabled = d.item.libraryId.isNotEmpty(), onClickLabel = "More read by $n") {
+                    nav.push(Screen.BookGrid("Read by $n", d.item.libraryId, Abs.filter("narrators", n), "media.metadata.title", false))
+                }.padding(vertical = 8.dp),
+            )
+        }
+        if (shown.size < names.size) Text(" and ${names.size - shown.size} more", style = style, color = quiet, modifier = Modifier.clickable { all = true }.padding(vertical = 8.dp))
+    }
 }
 
 /** Other books by the same author, under the book page. */
@@ -1131,7 +1171,7 @@ private fun PodcastLibraryBody(libraryId: String, offline: List<AbsItem>) {
                     title = heroEp.episode.title,
                     subtitle = heroEp.item.title,
                     progress = if (frac > 0.005f) frac else null,
-                    timeLeft = if (frac > 0.005f && heroEp.episode.duration > 0) "${fmtLong(heroEp.episode.duration * (1 - frac))} left" else null,
+                    timeLeft = if (frac > 0.005f && heroEp.episode.duration > 0) timeLeft(heroEp.episode.duration * (1 - frac), heroEp.item.id, null) else null,
                     playLabel = if (frac > 0.005f) "Resume" else "Play",
                     onOpen = { nav.push(Screen.PodcastPage(heroEp.item)) },
                     onPlay = { scope.resume(ctx, heroEp.item.id, heroEp.episode.id) },
@@ -1267,6 +1307,7 @@ private fun PodcastBody(d: AbsDetail) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
+                NotesPreview(AbsEpisodeRef(d.item, ep), Modifier.padding(bottom = 6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(50),
@@ -1280,7 +1321,7 @@ private fun PodcastBody(d: AbsDetail) {
                             Text(
                                 when {
                                     played -> "Played"
-                                    p != null && p.progress > 0.005 -> "${fmtLong(ep.duration * (1 - p.progress))} left"
+                                    p != null && p.progress > 0.005 -> timeLeft(ep.duration * (1 - p.progress), d.item.id, null)
                                     else -> fmtLong(ep.duration)
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),

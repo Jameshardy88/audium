@@ -209,7 +209,7 @@ private fun HomeBody(d: HomeData, previewLast: LastPlayed?) {
             when (kind) {
                 "book" -> (d.books.firstOrNull { it.id != lastId } ?: d.book?.takeIf { lastId == null })?.let { b ->
                     val frac = (Abs.progress[b.id]?.progress ?: 0.0)
-                    Carry("BOOK", Abs.coverUrl(b.id), b.title, if (b.duration > 0) "${fmtLong(b.duration * (1 - frac))} left" else b.author, frac.toFloat()) {
+                    Carry("BOOK", Abs.coverUrl(b.id), b.title, if (b.duration > 0) timeLeft(b.duration * (1 - frac), b.id) else b.author, frac.toFloat()) {
                         scope.resume(ctx, b.id)
                     }
                 }

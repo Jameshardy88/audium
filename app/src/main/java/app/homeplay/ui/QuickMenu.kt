@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
@@ -76,13 +78,14 @@ object QuickMenu {
     var showing by mutableStateOf<Sheet?>(null)
 }
 
-private fun songActions(songs: suspend () -> List<Song>): List<QuickMenu.Action> {
+private fun songActions(title: String, songs: suspend () -> List<Song>): List<QuickMenu.Action> {
     suspend fun some() = songs().ifEmpty { error("There are no songs here") }
     return listOf(
         QuickMenu.Action("Play", Icons.Filled.PlayArrow) { Playback.playSongs(some(), 0); null },
         QuickMenu.Action("Shuffle", Icons.Filled.Shuffle) { val s = some(); Playback.playSongs(s, s.indices.random(), shuffle = true); null },
         QuickMenu.Action("Play next", Icons.AutoMirrored.Filled.PlaylistPlay) { if (Playback.playNext(some())) "Playing next" else Playback.NOT_MUSIC },
         QuickMenu.Action("Add to queue", Icons.AutoMirrored.Filled.PlaylistAdd) { if (Playback.addToQueue(some())) "Added to the queue" else Playback.NOT_MUSIC },
+        QuickMenu.Action("Add to a playlist", Icons.Filled.LibraryAdd) { PlaylistPicker.asking = PlaylistPicker.Ask(title, some()); null },
     )
 }
 
@@ -96,7 +99,7 @@ private fun keepAction(pin: String): QuickMenu.Action {
 
 fun albumMenu(a: Album, nav: Nav) = QuickMenu.Sheet(
     Navidrome.coverUrl(a.coverArt, 300), a.name, a.artist,
-    songActions { Navidrome.album(a.id).second } + keepAction("album:${a.id}") +
+    songActions(a.name) { Navidrome.album(a.id).second } + keepAction("album:${a.id}") +
         listOfNotNull(
             if (a.artistId.isEmpty()) null
             else QuickMenu.Action("Go to ${a.artist}", Icons.Filled.Person) { nav.push(Screen.ArtistPage(Artist(a.artistId, a.artist, 0, a.coverArt))); null },
@@ -105,10 +108,10 @@ fun albumMenu(a: Album, nav: Nav) = QuickMenu.Sheet(
 
 fun playlistMenu(p: Playlist) = QuickMenu.Sheet(
     Navidrome.coverUrl(p.coverArt, 300), p.name, "${p.songCount} songs",
-    songActions { Navidrome.playlistSongs(p.id) } + keepAction("playlist:${p.id}"),
+    songActions(p.name) { Navidrome.playlistSongs(p.id) } + keepAction("playlist:${p.id}"),
 )
 
-fun mixMenu(m: Mixes.Mix) = QuickMenu.Sheet(Navidrome.coverUrl(m.coverArt, 300), m.title, m.subtitle, songActions { m.songs })
+fun mixMenu(m: Mixes.Mix) = QuickMenu.Sheet(Navidrome.coverUrl(m.coverArt, 300), m.title, m.subtitle, songActions(m.title) { m.songs })
 
 fun bookMenu(b: AbsItem): QuickMenu.Sheet {
     val p = Abs.progress[b.id]
@@ -146,6 +149,7 @@ fun episodeMenu(r: AbsEpisodeRef, nav: Nav): QuickMenu.Sheet {
         Abs.coverUrl(r.item.id), e.title, r.item.title,
         listOf(
             QuickMenu.Action("Play", Icons.Filled.PlayArrow) { ctx -> Playback.resume(ctx, r.item.id, e.id); null },
+            QuickMenu.Action("Episode notes", Icons.AutoMirrored.Filled.Notes) { EpisodeNotes.showing = r; null },
             QuickMenu.Action(if (lined) "Take off Up Next" else "Add to Up Next", Icons.AutoMirrored.Filled.PlaylistAdd) {
                 UpNext.toggle(UpNext.Entry(r.item.id, e.id, e.title, r.item.title, e.duration))
                 if (lined) null else "Added to Up Next"
@@ -163,6 +167,8 @@ fun episodeMenu(r: AbsEpisodeRef, nav: Nav): QuickMenu.Sheet {
 @Composable
 fun QuickMenuHost() {
     CollectionPickerHost()
+    PlaylistPickerHost()
+    EpisodeNotesHost()
     val sheet = QuickMenu.showing ?: return
     val scope = rememberCoroutineScope()
     ModalBottomSheet(

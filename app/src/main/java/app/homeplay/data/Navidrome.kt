@@ -2,7 +2,9 @@ package app.homeplay.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
@@ -39,9 +41,16 @@ object Navidrome {
     private fun keepsOffline(method: String) =
         (method.startsWith("get") || method == "search3") && method !in setOf("getRandomSongs", "getSimilarSongs2", "getTopSongs", "getLyricsBySongId", "getLyrics")
 
+    private fun request(method: String, params: String): Request {
+        // A long list of songs doesn't fit in a web address, so it goes in the body instead.
+        if (params.length < 4000) return Request.Builder().url(url(method, params)).build()
+        val form = params.toRequestBody("application/x-www-form-urlencoded".toMediaType())
+        return Request.Builder().url(url(method)).post(form).build()
+    }
+
     private fun call(method: String, params: String = "", client: okhttp3.OkHttpClient = Net.client): JSONObject {
         val fetchText = {
-            client.newCall(Request.Builder().url(url(method, params)).build()).execute().use { r ->
+            client.newCall(request(method, params)).execute().use { r ->
                 if (r.code >= 500) throw IOException("Server error ${r.code}")
                 if (!r.isSuccessful) throw IOException("Navidrome error ${r.code}")
                 val text = r.body!!.string()
@@ -168,6 +177,57 @@ object Navidrome {
     suspend fun playlistSongs(id: String): List<Song> = withContext(Dispatchers.IO) {
         call("getPlaylist", "id=${enc(id)}").optJSONObject("playlist")
             ?.optJSONArray("entry")?.objects()?.map(::parseSong) ?: emptyList()
+    }
+
+    // ---------- Making and changing playlists
+
+    private fun ids(songs: List<String>, name: String = "songId") = songs.joinToString("") { "&$name=${enc(it)}" }
+
+    suspend fun newPlaylist(name: String, songIds: List<String> = emptyList()): Playlist = withContext(Dispatchers.IO) {
+        val made = call("createPlaylist", "name=${enc(name)}" + ids(songIds)).optJSONObject("playlist")
+        made?.let(::parsePlaylist) ?: playlists().last { it.name == name }
+    }
+
+    /** Adds the songs that aren't in it already. Returns how many that was. */
+    suspend fun addToPlaylist(id: String, songIds: List<String>): Int = withContext(Dispatchers.IO) {
+        val there = freshSongs(id).toSet()
+        val new = songIds.distinct().filter { it !in there }
+        if (new.isNotEmpty()) call("updatePlaylist", "playlistId=${enc(id)}" + ids(new, "songIdToAdd"))
+        new.size
+    }
+
+    /** What's in a playlist on the server right now, never the copy saved on the phone. */
+    private fun freshSongs(id: String): List<String> {
+        val text = Net.client.newCall(request("getPlaylist", "id=${enc(id)}")).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Navidrome error ${r.code}")
+            r.body!!.string()
+        }
+        val res = JSONObject(text).getJSONObject("subsonic-response")
+        check(res)
+        return res.optJSONObject("playlist")?.optJSONArray("entry")?.objects()?.map { it.str("id") }.orEmpty()
+    }
+
+    /**
+     * Saves a new name, order and set of songs. [was] is what the playlist held when editing began: if it's
+     * been changed somewhere else since, nothing is saved, so those changes aren't lost.
+     */
+    suspend fun savePlaylist(id: String, name: String?, was: List<String>, now: List<String>) = withContext(Dispatchers.IO) {
+        if (was != now) {
+            if (freshSongs(id) != was) throw IOException("This playlist was changed somewhere else. Pull down to refresh, then try again.")
+            // Navidrome takes an empty list to mean "leave the songs alone", so emptying one means removing each song.
+            if (now.isEmpty()) call("updatePlaylist", "playlistId=${enc(id)}" + was.indices.joinToString("") { "&songIndexToRemove=$it" })
+            else call("createPlaylist", "playlistId=${enc(id)}" + ids(now))
+        }
+        if (name != null) call("updatePlaylist", "playlistId=${enc(id)}&name=${enc(name)}")
+        Unit
+    }
+
+    suspend fun deletePlaylist(id: String) = withContext(Dispatchers.IO) { call("deletePlaylist", "id=${enc(id)}"); Unit }
+
+    /** A few lines about an artist, which Navidrome gets from Last.fm. Empty if it has none. */
+    suspend fun artistBio(id: String): String = withContext(Dispatchers.IO) {
+        call("getArtistInfo2", "id=${enc(id)}&count=1").optJSONObject("artistInfo2")?.str("biography").orEmpty()
+            .replace(Regex("<a [^>]*>[^<]*Last\\.fm[^<]*</a>\\.?", RegexOption.IGNORE_CASE), "").trim()
     }
 
     suspend fun randomSongs(size: Int = 100): List<Song> = withContext(Dispatchers.IO) {
@@ -315,6 +375,7 @@ object Navidrome {
     )
 
     private fun parsePlaylist(o: JSONObject) = Playlist(
-        o.str("id"), o.str("name"), o.optInt("songCount", 0), o.str("coverArt"), o.optInt("duration", 0)
+        o.str("id"), o.str("name"), o.optInt("songCount", 0), o.str("coverArt"), o.optInt("duration", 0),
+        mine = !o.optBoolean("readonly", false) && (o.str("owner").isEmpty() || o.str("owner").equals(Prefs.ndUser, ignoreCase = true)),
     )
 }

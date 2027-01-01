@@ -103,7 +103,7 @@ class GestureTest : ScreenshotTest(-1) {
         step(100, 8)
         val sheet = QuickMenu.showing
         assertEquals("Random Access Memories", sheet?.title)
-        assertEquals(listOf("Play", "Shuffle", "Play next", "Add to queue", "Keep on phone", "Go to Daft Punk"), sheet?.actions?.map { it.label })
+        assertEquals(listOf("Play", "Shuffle", "Play next", "Add to queue", "Add to a playlist", "Keep on phone", "Go to Daft Punk"), sheet?.actions?.map { it.label })
         QuickMenu.showing = null
     }
 

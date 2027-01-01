@@ -12,7 +12,9 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -327,6 +329,7 @@ private fun ArtistBody(artist: Artist, d: ArtistData, scroll: androidx.compose.f
                 ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Sensors, "Start radio from this artist", modifier = Modifier.size(22.dp)) } }
             }
         }
+        Loader("artist-bio-${artist.id}", load = { Navidrome.artistBio(artist.id) }, error = { _, _ -> }, loading = {}) { Bio(it) }
         // Latest release
         albums.firstOrNull()?.let { latest ->
             HeroCard(
@@ -404,11 +407,14 @@ fun PlaylistsScreen() {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val cols = gridColumns()
+    var making by remember { mutableStateOf(false) }
+    if (making) NewPlaylistSheet({ making = false }) { making = false; nav.push(Screen.PlaylistPage(it)) }
     ScreenScaffold(title = "Playlists") {
+        item { PillButton("New playlist", onClick = { making = true }, icon = Icons.Filled.Add, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
         item {
             Loader("playlists", skeleton = Skeleton.GRID, load = { Navidrome.playlists() }) { lists ->
                 if (lists.isEmpty()) {
-                    Message("No playlists yet. Make one in Navidrome and it will show up here.")
+                    Message("No playlists yet. Make one above, or press and hold any album and choose Add to a playlist.")
                 } else {
                     Column {
                         lists.chunked(cols).forEach { row ->
@@ -479,21 +485,38 @@ fun AlbumScreen(album: Album) {
 
 @Composable
 fun PlaylistScreen(playlist: app.homeplay.data.Playlist) {
+    val nav = LocalNav.current
     val cover = Navidrome.coverUrl(playlist.coverArt, 800)
-    ScreenScaffold(title = playlist.name, largeTitle = false) {
+    val key = "playlist-${playlist.id}"
+    // The page was opened with the details as they were then, so what's changed here is remembered on top.
+    var name by rememberSaveable { mutableStateOf(playlist.name) }
+    var saved by remember { mutableStateOf<List<Song>?>(null) }
+    var version by remember { mutableIntStateOf(0) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = editing) { editing = false }
+    ScreenScaffold(title = name, largeTitle = false) {
         item {
-            val mins = playlist.duration / 60
+            val mins = (saved?.sumOf { it.duration } ?: playlist.duration) / 60
             CollectionHeader(
-                cover = cover, title = playlist.name, subtitle = "Playlist",
-                meta = "${playlist.songCount} songs · " + if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min",
+                cover = cover, title = name, subtitle = "Playlist",
+                meta = "${saved?.size ?: playlist.songCount} songs · " + if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min",
                 onSubtitle = null,
             )
         }
         item {
-            Loader("playlist-${playlist.id}", load = { Navidrome.playlistSongs(playlist.id) }) { songs ->
-                Column {
-                    Featuring(songs)
-                    SongListBody(songs, numbered = false, pinKey = "playlist:${playlist.id}")
+            androidx.compose.runtime.key(version) {
+                Loader(key, load = { Navidrome.playlistSongs(playlist.id) }) { songs ->
+                    LaunchedEffect(songs) { saved = songs }
+                    if (editing) PlaylistEditor(playlist, name, songs, onDone = { new ->
+                        if (new != null) { name = new.first; LoadCache.put(key, new.second); version++ }
+                        editing = false
+                    }, onDeleted = { editing = false; nav.pop() })
+                    else Column {
+                        Featuring(songs)
+                        if (songs.isEmpty()) Message("Nothing in here yet. Use the ⋯ next to any song, or press and hold an album, and choose Add to a playlist.")
+                        else SongListBody(songs, numbered = false, pinKey = "playlist:${playlist.id}")
+                        if (playlist.mine) PillButton("Edit playlist", onClick = { editing = true }, icon = Icons.Filled.Edit, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    }
                 }
             }
         }
@@ -677,6 +700,7 @@ fun SongRow(s: Song, index: Int?, playing: Boolean, albumArtist: String? = null,
                 DropdownMenuItem(text = { Text("Start radio") }, onClick = { Playback.startSongRadio(s); menu = false })
                 DropdownMenuItem(text = { Text("Play next") }, onClick = { queue(true); menu = false })
                 DropdownMenuItem(text = { Text("Add to queue") }, onClick = { queue(false); menu = false })
+                DropdownMenuItem(text = { Text("Add to a playlist") }, onClick = { PlaylistPicker.asking = PlaylistPicker.Ask(s.title, listOf(s)); menu = false })
                 val loved = Navidrome.isLoved(s)
                 DropdownMenuItem(
                     text = { Text(if (loved) "Unlove" else "Love") },

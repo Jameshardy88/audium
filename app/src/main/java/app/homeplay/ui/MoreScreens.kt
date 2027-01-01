@@ -462,12 +462,13 @@ private fun NewEpisodeRow(ref: AbsEpisodeRef, dateFormat: SimpleDateFormat, onOp
             val bits = listOfNotNull(
                 ref.episode.publishedAt.takeIf { it > 0 }?.let { dateFormat.format(Date(it)) },
                 when {
-                    p != null && p.progress > 0.005 && ref.episode.duration > 0 -> "${fmtLong(ref.episode.duration * (1 - p.progress))} left"
+                    p != null && p.progress > 0.005 && ref.episode.duration > 0 -> timeLeft(ref.episode.duration * (1 - p.progress), ref.item.id, null)
                     ref.episode.duration > 0 -> fmtLong(ref.episode.duration)
                     else -> null
                 },
             )
             Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            NotesPreview(ref)
             if (p != null && p.progress > 0.005) {
                 Box(Modifier.padding(top = 6.dp).width(80.dp).height(4.dp).clip(CircleShape).background(lime.copy(alpha = 0.18f))) {
                     Box(Modifier.fillMaxWidth(p.progress.toFloat().coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(lime))

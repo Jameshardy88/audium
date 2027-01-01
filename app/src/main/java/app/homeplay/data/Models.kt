@@ -30,7 +30,8 @@ data class Song(
     val albumGain: Double = Double.NaN,
 )
 
-data class Playlist(val id: String, val name: String, val songCount: Int, val coverArt: String, val duration: Int)
+/** [mine] is false for playlists shared by someone else and ones Navidrome fills by itself: those can't be changed. */
+data class Playlist(val id: String, val name: String, val songCount: Int, val coverArt: String, val duration: Int, val mine: Boolean = true)
 data class Artist(val id: String, val name: String, val albumCount: Int, val coverArt: String)
 data class Genre(val name: String, val albumCount: Int, val songCount: Int)
 
@@ -48,7 +49,7 @@ data class AbsItem(
 
 data class AbsTrack(val ino: String, val ext: String, val duration: Double, val startOffset: Double)
 data class AbsChapter(val start: Double, val end: Double, val title: String)
-data class AbsEpisode(val id: String, val title: String, val ino: String, val ext: String, val duration: Double, val publishedAt: Long)
+data class AbsEpisode(val id: String, val title: String, val ino: String, val ext: String, val duration: Double, val publishedAt: Long, val notes: String = "")
 data class AbsEpisodeRef(val item: AbsItem, val episode: AbsEpisode)
 data class AbsSeries(val id: String, val name: String, val books: List<AbsItem>)
 /** A collection (shared by everyone on the server) or one of your own playlists. */
@@ -66,7 +67,11 @@ data class AbsDetail(
     val tracks: List<AbsTrack>,
     val chapters: List<AbsChapter>,
     val episodes: List<AbsEpisode>,
+    val inSeries: List<SeriesPlace> = emptyList(),
 )
+
+/** A series a book belongs to, and its number in it if it has one. */
+data class SeriesPlace(val id: String, val name: String, val number: String)
 
 data class ServerProgress(val currentTime: Double, val progress: Double, val lastUpdate: Long, val isFinished: Boolean, val finishedAt: Long = 0L)
 

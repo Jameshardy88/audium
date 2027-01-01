@@ -106,12 +106,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         Playback.connect(this)
+        if (savedInstanceState == null) app.homeplay.ui.Shortcuts.from(intent)
         setContent { HomeplayTheme { App() } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        app.homeplay.ui.Shortcuts.from(intent)
     }
 
     override fun onStart() {
         super.onStart()
         app.homeplay.data.ServerStatus.start(this)
+        app.homeplay.ui.Shortcuts.offer(this)
         app.homeplay.data.EventLog.add("Audium opened")
         app.homeplay.data.AppScope.launch { app.homeplay.data.Updater.check() }
     }
@@ -154,6 +162,17 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
                 }
             }
         }
+    }
+    // Picked by pressing and holding the app's icon.
+    val picked = app.homeplay.ui.Shortcuts.picked
+    androidx.compose.runtime.LaunchedEffect(picked) {
+        if (picked == null) return@LaunchedEffect
+        if (picked == app.homeplay.ui.Shortcuts.SEARCH) {
+            nowPlaying = false
+            tab = 0
+            if (stacks[0].last() != Screen.SearchAll) stacks[0].add(Screen.SearchAll)
+        } else app.homeplay.ui.Shortcuts.play(goalCtx, picked)?.let { android.widget.Toast.makeText(goalCtx, it, android.widget.Toast.LENGTH_LONG).show() }
+        app.homeplay.ui.Shortcuts.picked = null
     }
     val stack = stacks[tab]
     val saveable = rememberSaveableStateHolder()
@@ -242,6 +261,7 @@ internal fun App(player: androidx.media3.common.Player? = Playback.controller) {
         }
 
         app.homeplay.ui.TravelOverlay()
+        app.homeplay.ui.FinishedHost()
         app.homeplay.ui.QuickMenuHost()
     }
 }

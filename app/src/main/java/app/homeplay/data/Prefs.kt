@@ -176,6 +176,11 @@ object Prefs {
         get() = str("goalCelebrated")
         set(v) = put("goalCelebrated", v)
 
+    /** A book that's just been finished and not celebrated yet. */
+    var finishedBook: String
+        get() = str("finishedBook")
+        set(v) = put("finishedBook", v)
+
     /** Playlists and albums kept on the phone, as "playlist:ID" or "album:ID". */
     var pins: Set<String>
         get() = sp.getStringSet("pins", emptySet())?.toSet() ?: emptySet()

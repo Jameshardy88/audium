@@ -190,6 +190,7 @@ class PlaybackService : MediaLibraryService() {
                 if (playbackState == Player.STATE_READY) { reconnectTries = 0; waitingForNetwork = false }
                 if (playbackState == Player.STATE_ENDED) {
                     saveProgress(finished = true)
+                    player.currentMediaItem?.mediaMetadata?.extras?.takeIf { it.getString(Items.KIND) == "book" }?.getString(Items.ITEM)?.let(app.homeplay.ui.Finished::show)
                     removeFinishedDownload()
                     playUpNext()
                 }

@@ -464,6 +464,97 @@ abstract class ScreenshotTest(private val shard: Int) {
     @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_glow() = tab("light_glow") { MusicHome() }
     @Test @Config(qualifiers = "w860dp-h400dp-night-xhdpi") fun glowSideways() = tab("glow_sideways") { MusicHome() }
 
+    // ---------- Notes, bios, finish dates, playlists and the finished moment
+    private val longNotes = "<p>Sam and Jo find out how the newest chips are made, and why they cost so much.</p><p>In this one: a tour of the factory, the machine the size of a bus, and what comes next.</p><ul><li>02:10 The factory</li><li>14:30 The machine</li></ul><p>More at <a href='https://example.com'>example.com</a></p>"
+    private fun withListening(block: () -> Unit) {
+        // Each test gets fresh storage, but the log may still be holding the last one's.
+        app.homeplay.data.ListenLog::class.java.getDeclaredField("db").apply { isAccessible = true }.set(app.homeplay.data.ListenLog, null)
+        val day = 86_400_000L
+        for (i in 1..5) {
+            val id = app.homeplay.data.ListenLog.start("book", "b1", "", "x", "", "", emptyList(), "", 0.0, 0.0)
+            app.homeplay.data.ListenLog.addTime(id, 5400.0, 0.0)
+            ctx().openOrCreateDatabase("listening.db", 0, null).use { it.execSQL("UPDATE plays SET started = started - ${i * day} WHERE id = '$id'") }
+        }
+        Prefs.setSpeedFor("b1", null, 1.5f)
+        try { block() } finally { Prefs.setSpeedFor("b1", null, 1f) }
+    }
+    private fun ctx() = RuntimeEnvironment.getApplication()
+
+    @Test @Config(qualifiers = "w400dp-h1150dp-night-xxhdpi") fun bookFinishDate() = withListening {
+        val d = detail.copy(item = detail.item.copy(series = "The Hail Mary Files #2"), narrator = "Ray Porter, Kate Reading", inSeries = listOf(app.homeplay.data.SeriesPlace("s1", "The Hail Mary Files", "2")))
+        LoadCache.put("book-b1", d to ServerProgress(23000.0, 0.4, 1, false))
+        val went = mutableListOf<app.homeplay.ui.Screen>()
+        shot("book_finish") { CompositionLocalProvider(LocalNav provides Nav({ went += it }, {}, true)) { BookScreen(books[0]) } }
+        rule.onNode(androidx.compose.ui.test.hasText("at 1.5×", substring = true)).assertExists()
+        rule.onNode(androidx.compose.ui.test.hasText("At your usual pace, you'll finish", substring = true)).assertExists()
+        rule.onNode(androidx.compose.ui.test.hasText("The Hail Mary Files, book 2")).performTouchInput { down(center); up() }
+        step(50, 4)
+        rule.onNode(androidx.compose.ui.test.hasText("Kate Reading")).performTouchInput { down(center); up() }
+        step(50, 4)
+        org.junit.Assert.assertEquals(app.homeplay.ui.Screen.SeriesPage("lib1", AbsSeries("s1", "The Hail Mary Files", emptyList())), went[0])
+        org.junit.Assert.assertEquals("Read by Kate Reading", (went[1] as app.homeplay.ui.Screen.BookGrid).title)
+    }
+    private fun playing(name: String, extras: android.os.Bundle, title: String, by: String) {
+        val player = ExoPlayer.Builder(ctx()).build()
+        player.setMediaItems(listOf(app.homeplay.playback.Items.build("x", android.net.Uri.parse("http://127.0.0.1:9/x"), title, by, null, "http://127.0.0.1:9/cover/c1", extras)))
+        player.playWhenReady = true
+        shot(name) { NowPlaying(onClose = {}, player = player) }
+    }
+    private fun tap(label: String) { rule.onNode(androidx.compose.ui.test.hasContentDescription(label)).performTouchInput { down(center); up() }; step(50, 4) }
+    @Test fun playerAddToPlaylist() {
+        playing("player_song", androidx.core.os.bundleOf("kind" to "music", app.homeplay.playback.Items.SONG to "s7"), "Get Lucky", "Daft Punk")
+        tap("Add to a playlist")
+        org.junit.Assert.assertEquals(listOf("s7"), app.homeplay.ui.PlaylistPicker.asking?.songs?.map { it.id })
+        app.homeplay.ui.PlaylistPicker.asking = null
+    }
+    @Test fun playerEpisodeNotes() {
+        playing("player_episode", androidx.core.os.bundleOf("kind" to "podcast", "itemId" to "pod1", app.homeplay.playback.Items.EPISODE to "e1", "total" to 1260.0), "Inside the new chips", "The Daily Tech")
+        tap("Episode notes")
+        org.junit.Assert.assertEquals("e1", app.homeplay.ui.EpisodeNotes.showing?.episode?.id)
+        app.homeplay.ui.EpisodeNotes.showing = null
+    }
+    @Test fun finishedPage() = shot("finished") { app.homeplay.ui.FinishedPage(app.homeplay.ui.FinishedBook(books[1], books[3]), {}, {}) }
+    @Test fun finishedLast() = shot("finished_last") { app.homeplay.ui.FinishedPage(app.homeplay.ui.FinishedBook(books[0], null), {}, {}) }
+    @Test @Config(qualifiers = "w860dp-h400dp-night-xhdpi") fun finishedSideways() = shot("finished_sideways") { app.homeplay.ui.FinishedPage(app.homeplay.ui.FinishedBook(books[1], books[3]), {}, {}) }
+    private val noted get() = AbsEpisode("e1", "Inside the new chips", "i1", "mp3", 1260.0, 1_790_000_000_000L, longNotes)
+    private val techShow = AbsItem("pod1", "The Daily Tech", "Tech Media", 0.0, true)
+    @Test fun episodeNotes() = shot("episode_notes") { Surfaced { app.homeplay.ui.EpisodeNotesBody(AbsEpisodeRef(techShow, noted)) {} } }
+    @Test fun showPageNotes() {
+        LoadCache.put("podcast-pod1", AbsDetail(techShow, "<p>A daily look at the tech news that matters.</p>", "", "2024", emptyList(), emptyList(), emptyList(), listOf(noted, noted.copy(id = "e2", title = "The battery breakthrough", notes = ""), noted.copy(id = "e3", title = "Who owns your data?"))))
+        shot("show_page_notes") { app.homeplay.ui.PodcastScreen(techShow) }
+    }
+    @Test fun playlistPicker() {
+        LoadCache.put("playlists", listOf(Playlist("p1", "Driving", 42, "pc1", 9000), Playlist("p2", "Chill", 1, "pc2", 6000), Playlist("p3", "Not yours", 5, "pc3", 600, mine = false)))
+        shot("playlist_picker") { Surfaced { app.homeplay.ui.PlaylistPickerBody(app.homeplay.ui.PlaylistPicker.Ask("Get Lucky", songs.take(1))) {} } }
+        rule.onNode(androidx.compose.ui.test.hasText("Not yours")).assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = "w400dp-h1300dp-night-xxhdpi") fun playlistEditor() {
+        playlistPage()
+        rule.onNode(androidx.compose.ui.test.hasText("Edit playlist")).performTouchInput { down(center); up() }
+        step(100, 6)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Remove The Game of Love")).performTouchInput { down(center); up() }
+        step(100, 6)
+        rule.onNode(androidx.compose.ui.test.hasText("The Game of Love")).assertDoesNotExist()
+        picture("playlist_editor")
+    }
+    @Test fun artistBio() {
+        LoadCache.put("artist-bio-ar1", "Daft Punk were a French electronic music duo formed in 1993 in Paris by Thomas Bangalter and Guy-Manuel de Homem-Christo. They are widely regarded as one of the most influential acts in dance music history.")
+        prefix = "bio_"; artistPage()
+    }
+    @Test fun shortcutsOffered() {
+        app.homeplay.ui.Shortcuts.offer(ctx())
+        val got = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(ctx()).map { it.shortLabel.toString() }
+        org.junit.Assert.assertTrue("$got", "Search" in got)
+        app.homeplay.ui.Shortcuts.from(android.content.Intent(app.homeplay.ui.Shortcuts.MUSIC).addFlags(android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        org.junit.Assert.assertNull(app.homeplay.ui.Shortcuts.picked)
+    }
+    @Test fun searchShortcutOpensSearch() {
+        app.homeplay.ui.Shortcuts.from(android.content.Intent(app.homeplay.ui.Shortcuts.SEARCH))
+        shot("shortcut_search") { App(player = null) }
+        org.junit.Assert.assertNull(app.homeplay.ui.Shortcuts.picked)
+        rule.onNode(androidx.compose.ui.test.hasText("Everything, in one place")).assertExists()
+    }
+
     @Test fun authorStretch() {
         person("au4", "Andy Weir", "author_stretch")
         rule.onRoot().performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, 45f), 16) } }

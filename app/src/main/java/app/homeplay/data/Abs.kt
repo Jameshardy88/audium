@@ -142,6 +142,9 @@ object Abs {
             ?.map(::parseAuthor)?.sortedBy { it.name.lowercase() } ?: emptyList()
     }
 
+    /** What the server knows about an author, if anything. */
+    suspend fun authorBio(authorId: String): String = withContext(Dispatchers.IO) { getJson("/api/authors/$authorId").str("description").trim() }
+
     /** Audible's number for a book: from the book's own details, or else by asking the server to look it up. */
     suspend fun asin(b: AbsItem, seriesName: String): String? = withContext(Dispatchers.IO) {
         if (rawMeta[b.id] == null) runCatching { detail(Prefs.app, b.id) }
@@ -233,6 +236,7 @@ object Abs {
             ext = ext(af),
             duration = af.num("duration").takeIf { it > 0 } ?: e.num("duration"),
             publishedAt = e.optLong("publishedAt", 0L),
+            notes = e.str("description").ifEmpty { e.str("subtitle") },
         )
     }
 
@@ -288,6 +292,7 @@ object Abs {
             tracks = tracks,
             chapters = chapters,
             episodes = episodes,
+            inSeries = md.optJSONArray("series")?.objects().orEmpty().filter { it.str("id").isNotEmpty() }.map { SeriesPlace(it.str("id"), it.str("name"), it.str("sequence")) },
         )
     }
 

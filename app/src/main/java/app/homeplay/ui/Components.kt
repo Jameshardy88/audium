@@ -686,6 +686,10 @@ fun fmt(seconds: Double): String {
 }
 
 /** "11h 20m", "45m" */
+/** How long something takes at the speed you play it, with the speed if it isn't the normal one. Matches the player. */
+fun timeLeft(seconds: Double, itemId: String, narrator: String? = app.homeplay.data.Abs.details[itemId]?.narrator): String =
+    "${fmtLong(seconds / app.homeplay.data.Prefs.speedFor(itemId, narrator))} left"
+
 fun fmtLong(seconds: Double): String {
     val total = (seconds / 60).toLong().coerceAtLeast(0)
     val h = total / 60

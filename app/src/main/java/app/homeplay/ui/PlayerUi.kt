@@ -63,6 +63,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Bedtime
@@ -290,7 +292,7 @@ fun MiniPlayer(onOpen: () -> Unit, player: Player? = Playback.controller) {
 // ---------------------------------------------------------------- now playing
 
 private val SPEEDS = listOf(0.8f, 0.9f, 1f, 1.1f, 1.2f, 1.25f, 1.3f, 1.5f, 1.75f, 2f)
-private fun speedLabel(s: Float) = "%.2f".format(s).trimEnd('0').trimEnd('.') + "×"
+internal fun speedLabel(s: Float) = "%.2f".format(s).trimEnd('0').trimEnd('.') + "×"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -450,6 +452,9 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                         }
                         lastLoved = loved
                     }
+                    IconButton(onClick = {
+                        PlaylistPicker.asking = PlaylistPicker.Ask(s.title, listOf(app.homeplay.data.Song(songId, s.title, s.subtitle, s.album, "", "", s.songSeconds, 0)))
+                    }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to a playlist", tint = Color.White) }
                     IconButton(onClick = { scope.launch { runCatching { Navidrome.setLoved(songId, !loved) } } }) {
                         Icon(
                             if (loved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -565,6 +570,12 @@ fun NowPlaying(onClose: () -> Unit, player: Player? = Playback.controller, start
                     SmallToggle(Icons.Filled.History, "Where you've been", false) { sheet = "places" }
                     if (chapters.isNotEmpty()) SmallToggle(Icons.AutoMirrored.Filled.FormatListBulleted, "Chapters", false) { sheet = "chapters" }
                     else if (s.kind != "podcast") Spacer(Modifier.size(48.dp))
+                    if (s.kind == "podcast") SmallToggle(Icons.AutoMirrored.Filled.Notes, "Episode notes", false) {
+                        EpisodeNotes.showing = app.homeplay.data.AbsEpisodeRef(
+                            app.homeplay.data.AbsItem(s.itemId.orEmpty(), s.subtitle, "", 0.0, true),
+                            app.homeplay.data.AbsEpisode(s.episodeId.orEmpty(), s.title, "", "", s.bookTotal, 0L),
+                        )
+                    }
                     if (s.kind == "podcast") SmallToggle(Icons.AutoMirrored.Filled.QueueMusic, "Up next", app.homeplay.data.UpNext.entries().isNotEmpty()) { sheet = "upnext" }
                 }
             }
