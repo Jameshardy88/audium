@@ -397,6 +397,51 @@ abstract class ScreenshotTest(private val shard: Int) {
         shot("8_now_playing_music") { NowPlaying(onClose = {}, player = player) }
     }
 
+    /** Presses a corner of the big cover: it should lean, then settle, and never skip or close by itself. */
+    @Test fun nowPlayingTilt() {
+        nowPlayingMusic()
+        fun press(x: Float, y: Float, name: String) {
+            rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * x, height * y)) }
+            step(50, 14); picture(name)
+            rule.onRoot().performTouchInput { up() }
+            step(50, 30)
+        }
+        picture("tilt_0")
+        press(0.85f, 0.25f, "tilt_top_right")
+        press(0.15f, 0.45f, "tilt_bottom_left")
+        picture("tilt_after")
+        fun px(f: String) = android.graphics.BitmapFactory.decodeFile("build/shots/$f.png").let { b -> listOf(0.2f to 0.25f, 0.8f to 0.45f).map { (x, y) -> b.getPixel((b.width * x).toInt(), (b.height * y).toInt()) } }
+        org.junit.Assert.assertNotEquals(px("tilt_0"), px("tilt_bottom_left"))
+    }
+
+    @Test fun nowPlayingSwipesStillWork() {
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        player.setMediaItems(songs.map { s ->
+            app.homeplay.playback.Items.build("nd:${s.id}", android.net.Uri.parse("http://127.0.0.1:9/${s.id}"), s.title, s.artist, s.album, "http://127.0.0.1:9/cover/c1", androidx.core.os.bundleOf("kind" to "music"))
+        }, 3, 0L)
+        var closed = false
+        shot("swipes") { NowPlaying(onClose = { closed = true }, player = player) }
+        fun drag(dx: Float, dy: Float) {
+            rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * 0.5f, height * 0.33f)); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(dx / 10, dy / 10), 16) }; up() }
+            step(50, 10)
+        }
+        drag(-500f, 0f)
+        org.junit.Assert.assertEquals(4, player.currentMediaItemIndex)
+        drag(500f, 0f)
+        org.junit.Assert.assertEquals(3, player.currentMediaItemIndex)
+        org.junit.Assert.assertFalse(closed)
+        drag(0f, 600f)
+        org.junit.Assert.assertTrue(closed)
+    }
+
+    @Test fun authorStretch() {
+        person("au4", "Andy Weir", "author_stretch")
+        rule.onRoot().performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, 45f), 16) } }
+        step(50, 12); picture("author_stretch")
+        rule.onRoot().performTouchInput { up() }
+        step(50, 40); picture("author_stretch_after")
+    }
+
     @Test fun miniPlayer() {
         val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
         player.setMediaItems(listOf(
