@@ -1,2 +1,1 @@
-- Share one phone with the family: add people in Settings, People, then tap the circle at the top of Home to switch. No password needed to switch.
-- Everyone has their own books, music, places, downloads and settings. Yours stay exactly as they are.
+- Kids mode: in Settings, People, turn it on for a child. They get books and music only, with no podcasts, radio or suggestions from Audible, and need a PIN to leave their profile.

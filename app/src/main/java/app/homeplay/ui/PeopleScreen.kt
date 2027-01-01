@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.homeplay.data.People
 import app.homeplay.data.Person
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** One colour each, in the order people were added, so two people never look the same until there are more than six. */
@@ -91,13 +94,15 @@ internal fun PeopleRows(all: List<Person>, onRemove: ((Person) -> Unit)? = null)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var going by remember { mutableStateOf<String?>(null) }
+    var locked by remember { mutableStateOf<Person?>(null) }
+    val go = { p: Person -> going = p.id; scope.launch { People.switchTo(ctx, p) }; Unit }
+    locked?.let { p -> UnlockDialog(p.name, onClose = { locked = null }) { locked = null; go(p) } }
     Column {
         all.forEachIndexed { i, p ->
             val here = p.id == People.activeId
             Row(
                 Modifier.fillMaxWidth().clickable(enabled = going == null && !here) {
-                    going = p.id
-                    scope.launch { People.switchTo(ctx, p) }
+                    if (People.needsPin(p)) locked = p else go(p)
                 }.padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -105,10 +110,11 @@ internal fun PeopleRows(all: List<Person>, onRemove: ((Person) -> Unit)? = null)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val note = when { going == p.id -> "Switching…"; here -> "Listening now"; else -> null }
+                    val note = when { going == p.id -> "Switching…"; here -> "Listening now"; p.kid && !People.kidsMode -> "Kids mode"; else -> null }
                     if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (here) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp))
+                if (People.needsPin(p)) Icon(Icons.Filled.Lock, "Needs the PIN", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp).size(20.dp))
+                else if (here) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp))
                 else if (onRemove != null && p.id.isNotEmpty()) IconButton(onClick = { onRemove(p) }, enabled = going == null) {
                     Icon(Icons.Filled.Close, "Remove ${p.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -125,8 +131,14 @@ internal fun PeoplePage() {
     var removing by remember { mutableStateOf<Person?>(null) }
     Column {
         Spacer(Modifier.height(8.dp))
+        if (People.kidsMode) {
+            Group { PeopleRows(all) }
+            GroupFooter("Grown-ups' profiles need the PIN.")
+            return@Column
+        }
         Group { PeopleRows(all) { removing = it } }
         GroupFooter("Tap someone to switch. Audium restarts for a second. Everyone has their own books, music, downloads and settings on this phone, and no password is needed to switch.")
+        KidsGroup(all) { all = People.all() }
         AddPerson { all = People.all() }
     }
     removing?.let { p ->
@@ -138,6 +150,83 @@ internal fun PeoplePage() {
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** Who is a child, and the PIN that gets back out of their profile. */
+@Composable
+private fun KidsGroup(all: List<Person>, onChange: () -> Unit) {
+    // Not the first person, whose phone it is, nor whoever is here now.
+    val can = all.filter { it.id.isNotEmpty() && it.id != People.activeId }
+    if (can.isEmpty()) return
+    // Who kids mode is waiting to be turned on for, once there's a PIN. An empty id means just changing it.
+    var choosing by remember { mutableStateOf<Person?>(null) }
+    GroupTitle("KIDS MODE")
+    Group {
+        can.forEachIndexed { i, p ->
+            if (i > 0) Divider()
+            SwitchRow(p.name, p.kid) { on -> if (on && !People.hasPin) choosing = p else { People.setKid(p, on); onChange() } }
+        }
+        if (People.hasPin) { Divider(); NavRow("Change PIN", "") { choosing = all.first() } }
+    }
+    GroupFooter("Only books and music, with no podcasts, radio or suggestions from Audible. Leaving their profile needs a PIN. It doesn't choose which books and music they see: your servers do that.")
+    choosing?.let { p ->
+        ChoosePinDialog(onClose = { choosing = null }) { pin -> People.setPin(pin); People.setKid(p, true); choosing = null; onChange() }
+    }
+}
+
+@Composable
+private fun SecretField(value: String, onChange: (String) -> Unit, label: String, digits: Boolean) =
+    OutlinedTextField(
+        value, { v -> onChange(if (digits) v.filter { it.isDigit() }.take(4) else v) }, label = { Text(label) }, singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.NumberPassword else KeyboardType.Password, autoCorrectEnabled = false),
+        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+    )
+
+@Composable
+internal fun ChoosePinDialog(onClose: () -> Unit, onPin: (String) -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Choose a PIN") },
+        text = {
+            Column {
+                Text("Four numbers, for getting from a child's profile to a grown-up's.")
+                Spacer(Modifier.height(12.dp))
+                SecretField(a, { a = it }, "PIN", true)
+                Spacer(Modifier.height(8.dp))
+                SecretField(b, { b = it }, "PIN again", true)
+                if (b.length == 4 && a != b) Text("Those don't match.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPin(a) }, enabled = a.length == 4 && a == b) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+@Composable
+internal fun UnlockDialog(name: String, onClose: () -> Unit, onOk: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    var forgot by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf(false) }
+    var wait by remember { mutableStateOf(People.pinWait()) }
+    LaunchedEffect(wait > 0) { while (wait > 0) { delay(1000); wait = People.pinWait() } }
+    val tryIt = { if (People.unlock(typed)) onOk() else { wrong = true; typed = ""; wait = People.pinWait() } }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Switch to $name") },
+        text = {
+            Column {
+                SecretField(typed, { typed = it; wrong = false; if (!forgot && it.length == 4 && wait == 0) tryIt() }, if (forgot) "${People.all().first().name}'s server password" else "PIN", !forgot)
+                val note = if (wait > 0) "Too many tries. Wait $wait seconds." else if (wrong) "That's not it." else ""
+                if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                TextButton(onClick = { forgot = !forgot; typed = ""; wrong = false }, modifier = Modifier.padding(top = 4.dp)) { Text(if (forgot) "Use the PIN" else "Forgot the PIN?") }
+            }
+        },
+        confirmButton = { TextButton(onClick = tryIt, enabled = typed.isNotEmpty() && wait == 0) { Text("Switch") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
 }
 
 @Composable

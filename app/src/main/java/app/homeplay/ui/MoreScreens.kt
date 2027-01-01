@@ -143,12 +143,12 @@ fun SearchAllScreen() {
             result = coroutineScope {
                 val abs = async {
                     if (!Prefs.absConfigured) emptyList() else runCatching {
-                        Abs.libraries("book").plus(Abs.libraries("podcast")).distinctBy { it.id }
+                        Abs.libraries("book").plus(if (app.homeplay.data.People.kidsMode) emptyList() else Abs.libraries("podcast")).distinctBy { it.id }
                             .flatMap { lib -> runCatching { Abs.search(lib.id, query) }.getOrDefault(emptyList()) }
                     }.getOrDefault(emptyList())
                 }
                 val music = async { if (Prefs.ndConfigured) runCatching { Navidrome.search(query) }.getOrNull() else null }
-                val radio = async { runCatching { Radio.search(query) }.getOrDefault(emptyList()).take(8) }
+                val radio = async { if (app.homeplay.data.People.kidsMode) emptyList() else runCatching { Radio.search(query) }.getOrDefault(emptyList()).take(8) }
                 val found = abs.await().distinctBy { it.id }
                 AllResults(found.filter { !it.isPodcast }, found.filter { it.isPodcast }, music.await(), radio.await())
             }
@@ -168,7 +168,7 @@ fun SearchAllScreen() {
     val lime = MaterialTheme.colorScheme.primary
 
     ScreenScaffold(title = "Search") {
-        item { SearchField(query, { query = it }, "Books, podcasts, music, radio") }
+        item { SearchField(query, { query = it }, if (app.homeplay.data.People.kidsMode) "Books and music" else "Books, podcasts, music, radio") }
         item {
             Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp).height(3.dp)) {
                 androidx.compose.animation.AnimatedVisibility(busy, enter = fadeIn(), exit = fadeOut()) {

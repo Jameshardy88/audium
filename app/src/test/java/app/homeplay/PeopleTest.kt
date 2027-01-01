@@ -6,7 +6,9 @@ import app.homeplay.data.People
 import app.homeplay.data.Person
 import app.homeplay.data.PersonStorage
 import app.homeplay.data.Prefs
-import app.homeplay.playback.AppCache
+import app.homeplay.playback.CarLibrary
+import app.homeplay.ui.Screen
+import app.homeplay.ui.offLimits
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -105,6 +107,55 @@ class PeopleTest {
         assertEquals(1, People.all().size); assertFalse(dir.exists())
         People.remove(People.all().first())
         assertEquals("owner", Prefs.absUser)
+    }
+
+    @Test fun aChildNeedsThePinToReachAGrownUp() {
+        val sam = People.add("sam", "pw", good); val robin = People.add("robin", "pw", good)
+        People.setKid(sam, true)
+        assertFalse("no PIN yet, so no kids mode", People.all().any { it.kid })
+        People.setPin("4821"); People.setKid(sam, true); People.setKid(robin, true); People.setKid(People.all().first(), true)
+        assertEquals(listOf(false, true, true), People.all().map { it.kid })
+        assertFalse(People.kidsMode); assertFalse(People.needsPin(People.all()[1]))
+
+        become(sam.id)
+        assertTrue(People.kidsMode)
+        val (owner, _, other) = People.all()
+        assertTrue(People.needsPin(owner)); assertFalse(People.needsPin(other))
+        // Nothing in the child's profile can turn it off or change the PIN.
+        People.setKid(other, false); People.setPin("0000")
+        assertTrue(People.all()[2].kid); assertFalse(People.unlock("0000", 1_000))
+        assertTrue(People.unlock("4821", 1_000))
+        assertTrue("a forgotten PIN: the owner's password works", People.unlock("a", 1_000))
+        assertFalse("but not the child's own", People.unlock("pw", 1_000))
+
+        become("")
+        People.setKid(People.all()[1], false)
+        become(sam.id); assertFalse(People.kidsMode)
+    }
+
+    @Test fun guessingThePinMeansWaiting() {
+        People.setPin("4821")
+        repeat(5) { assertFalse(People.unlock("111$it", 1_000)) }
+        assertEquals(60, People.pinWait(1_000))
+        assertFalse("even the right one, until the wait is over", People.unlock("4821", 2_000))
+        assertTrue(People.unlock("4821", 61_001)); assertEquals(0, People.pinWait(61_001))
+    }
+
+    @Test fun whatAChildCantOpen() {
+        fun no(s: Screen) = offLimits(s)
+        listOf("servers", "backup", "discover", "cast", "about").forEach { assertTrue(it, no(Screen.SettingsPage(it))) }
+        assertTrue(no(Screen.Recommended("l"))); assertTrue(no(Screen.RadioHome)); assertTrue(no(Screen.PodcastsHome))
+        assertFalse(no(Screen.BooksHome)); assertFalse(no(Screen.MusicHome)); assertFalse(no(Screen.SettingsPage("people")))
+    }
+
+    @Test fun theCarLeavesOutPodcastsAndRadioForAChild() = runBlocking {
+        val sam = People.add("sam", "pw", good); People.setPin("4821"); People.setKid(sam, true)
+        suspend fun tabs() = CarLibrary.children(app, "root").map { it.mediaMetadata.title.toString() }
+        assertTrue("Podcasts & Radio" in tabs())
+        become(sam.id)
+        assertEquals(listOf("Continue", "Books", "Music"), tabs())
+        assertTrue(CarLibrary.children(app, "radio").isEmpty())
+        assertNull(CarLibrary.plan(app, "radio:x"))
     }
 
     @Test fun anUnknownPersonFallsBackToTheFirst() { become("gone"); assertEquals("", People.activeId); assertEquals("owner", Prefs.absUser) }

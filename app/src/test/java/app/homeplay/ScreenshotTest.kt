@@ -309,6 +309,23 @@ abstract class ScreenshotTest(private val shard: Int) {
     }
     @Test fun people() { family(); shot("people") { app.homeplay.ui.SettingsPageScreen("people") } }
     @Test @Config(qualifiers = "w400dp-h860dp-notnight-xxhdpi") fun light_people() { family(); shot("light_people") { app.homeplay.ui.SettingsPageScreen("people") } }
+    private fun asChild() {
+        family()
+        app.homeplay.data.People.setPin("4821")
+        app.homeplay.data.People.all().drop(2).forEach { app.homeplay.data.People.setKid(it, true) }
+        val raw = RuntimeEnvironment.getApplication().baseContext
+        raw.getSharedPreferences("people", 0).edit().putString("current", app.homeplay.data.People.all()[2].id).commit()
+        app.homeplay.data.People.attach(raw)
+    }
+    @org.junit.After fun grownUpAgain() {
+        val raw = RuntimeEnvironment.getApplication().baseContext
+        raw.getSharedPreferences("people", 0).edit().clear().commit()
+        app.homeplay.data.People.attach(raw)
+    }
+    @Test @Config(qualifiers = "w400dp-h1300dp-night-xhdpi") fun peopleKidsGroup() { asChild(); val k = app.homeplay.data.People.all(); grownUpAgain(); family(); app.homeplay.data.People.setPin("4821"); app.homeplay.data.People.setKid(app.homeplay.data.People.all()[2], true); check(k[2].kid); shot("people_kids_group") { app.homeplay.ui.SettingsPageScreen("people") } }
+    @Test fun peopleKid() { asChild(); shot("people_kid") { app.homeplay.ui.SettingsPageScreen("people") } }
+    @Test fun peopleKidSettings() { asChild(); shot("people_kid_settings") { SettingsScreen() } }
+    @Test fun peopleKidApp() { asChild(); wholeApp("people_kid_app", 2) }
     @Test fun peopleHome() { family(); shot("people_home") { app.homeplay.ui.HomeScreen(app.homeplay.ui.HomeData(books = books)) } }
 
     @Test fun nowPlayingBook() {
