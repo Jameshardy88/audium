@@ -1,9 +1,3 @@
-- Podcasts: read what an episode is about. The start of its notes shows in the list, and a tap opens the rest, with links. There's a notes button in the player too.
-- Book pages say when you'll finish at your usual pace, and the time left now allows for the speed you listen at, everywhere in the app.
-- On a book page, tap the series to open it, or the narrator to see everything else they've read.
-- When a book ends, a Finished stamp lands on its cover and the next one in the series is ready to start.
-- Make playlists in Audium: start a new one, add songs, albums or mixes, and change the order, name or songs with Edit playlist.
-- Artist and author pages have a short biography, when your servers have one.
-- Press and hold the Audium icon for Resume book, Shuffle music and Search.
-- The Series button on the Books page now has the same open book icon as the Books tab.
-- Photos on artist and author pages no longer bend. The photo is now a flat picture that tilts and drifts slowly as one piece, so faces keep their shape.
+- Daily Mixes are properly different each day. They take turns around your top 20 artists, still leaning towards the ones you play most, and open with a different song and cover.
+- Songs from yesterday's mixes are left out, unless there aren't enough others to fill the new ones.
+- Leave Audium open overnight and the new day's mixes appear when you come back to it.

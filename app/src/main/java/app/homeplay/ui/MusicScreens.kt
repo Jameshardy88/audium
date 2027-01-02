@@ -155,7 +155,7 @@ internal fun MusicHomeBody(d: MusicHomeData) {
             Spacer(Modifier.height(20.dp))
             JumpBackInCard(hero, if (d.recent.isNotEmpty()) "JUMP BACK IN" else "NEW IN YOUR LIBRARY")
         }
-        Loader(cacheKey = "daily-mixes", load = { app.homeplay.data.Mixes.daily(ctx) }, error = { _, _ -> }, loading = {}) { mixes ->
+        Loader(cacheKey = "daily-mixes", day = rememberToday(), load = { app.homeplay.data.Mixes.daily(ctx) }, error = { _, _ -> }, loading = {}) { mixes ->
             MixCards(mixes)
         }
         if (!app.homeplay.data.People.kidsMode) DiscoverCard()

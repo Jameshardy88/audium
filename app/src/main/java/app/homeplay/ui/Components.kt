@@ -122,12 +122,23 @@ val LocalPageRefresh = androidx.compose.runtime.compositionLocalOf<PageRefresh?>
 
 class Loaded<T>(val state: Load<T>, val retry: () -> Unit)
 
+/** Today's date, checked again whenever you come back to the app. */
+@Composable
+fun rememberToday(): java.time.LocalDate {
+    var today by remember { mutableStateOf(java.time.LocalDate.now()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        today = java.time.LocalDate.now()
+        onPauseOrDispose {}
+    }
+    return today
+}
+
 /**
  * Loads data in the background. Gives what was loaded last time straight away (if any),
- * then quietly refreshes it.
+ * then quietly refreshes it. It loads again when [day] changes, for things that are new every day.
  */
 @Composable
-fun <T> rememberLoaded(cacheKey: String, refresh: PageRefresh? = LocalPageRefresh.current, load: suspend () -> T): Loaded<T> {
+fun <T> rememberLoaded(cacheKey: String, refresh: PageRefresh? = LocalPageRefresh.current, day: java.time.LocalDate? = null, load: suspend () -> T): Loaded<T> {
     var attempt by remember { mutableIntStateOf(0) }
     val ctx = LocalContext.current
     if (refresh != null) androidx.compose.runtime.DisposableEffect(refresh) {
@@ -137,7 +148,7 @@ fun <T> rememberLoaded(cacheKey: String, refresh: PageRefresh? = LocalPageRefres
     val state by produceState<Load<T>>(
         @Suppress("UNCHECKED_CAST")
         if (LoadCache.has(cacheKey)) Load.Ok(LoadCache.get(cacheKey) as T) else Load.Loading,
-        cacheKey, attempt, refresh?.tick ?: 0,
+        cacheKey, attempt, refresh?.tick ?: 0, day,
     ) {
         val hadCache = value is Load.Ok
         val asked = refresh?.refreshing == true
@@ -167,9 +178,10 @@ fun <T> Loader(
     error: (@Composable (String, () -> Unit) -> Unit)? = null,
     skeleton: Skeleton = Skeleton.ROWS,
     loading: @Composable () -> Unit = { SkeletonPage(skeleton) },
+    day: java.time.LocalDate? = null,
     content: @Composable (T) -> Unit,
 ) {
-    val loaded = rememberLoaded(cacheKey, load = load)
+    val loaded = rememberLoaded(cacheKey, day = day, load = load)
     val state = loaded.state
     val shownStraightAway = remember { state is Load.Ok }
     when (val s = state) {
